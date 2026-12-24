@@ -20,8 +20,9 @@ module.exports = {
   // Narrow key for the website "call me" panel: it can only request a callback.
   siteCallApiKey: env.SITE_CALL_API_KEY || '',
   agentToolSecret: env.AGENT_TOOL_SECRET || '',
-  // How long the caller lookup at call start may take (ms); the agent's greeting waits for it.
-  callStartBudgetMs: int(env.CALL_START_BUDGET_MS, 1000),
+  // How long the caller lookup at call start may take (ms); the agent's greeting waits for it, and Sarvam gives up on
+  // the lookup (identify_caller) after 3 seconds.
+  callStartBudgetMs: int(env.CALL_START_BUDGET_MS, 2000),
   webhookToken: env.SARVAM_WEBHOOK_TOKEN || '',
 
   sarvam: {

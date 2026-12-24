@@ -68,7 +68,7 @@ function buildServer() {
     prefix: config.redis.prefix,
   });
 
-  const customers = createCustomerEdits({ salesforce });
+  const customers = createCustomerEdits({ salesforce, onContactSaved: crm.forgetContacts });
   const consoleData = createConsoleData({ salesforce, crm, scheduler, customers, productCodePrefix: config.salesforce.productCodePrefix });
   const deliveryCalls = createDeliveryCalls({ orders: createDeliveredOrders({ salesforce }), crm, sarvam, scheduler, config });
 

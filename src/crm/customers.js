@@ -46,7 +46,8 @@ function salesforceRefusal(err) {
   return { message: errors.map((e) => e.message).filter(Boolean).join(' ') || `Salesforce refused the change (${match[1]}).`, field };
 }
 
-function createCustomerEdits({ salesforce, now = () => Date.now(), logger = console }) {
+// `onContactSaved` runs after a customer is saved (the voice agent's lookups keep the contacts they found a short while).
+function createCustomerEdits({ salesforce, now = () => Date.now(), logger = console, onContactSaved = () => {} }) {
   let schemaCache = null;
 
   // The org's own rules for each editable Contact field: type, length, whether it may be empty, allowed values.
@@ -195,6 +196,7 @@ function createCustomerEdits({ salesforce, now = () => Date.now(), logger = cons
       if (refusal) return { error: 'rejected', ...refusal };
       throw err;
     }
+    onContactSaved();
     if (account) {
       try {
         await salesforce.update('Account', account.id, { Name: account.to });

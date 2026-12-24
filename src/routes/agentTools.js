@@ -15,6 +15,7 @@ const MAX_ORDERS_LISTED = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const INDIAN_MOBILE = /^\+91[6-9]\d{9}$/;
 const LATE = Symbol('late');
+const SLOW_TOOL_MS = 2000;
 // Ends a full product guide answer, which drops out of what the model sees on a long call.
 const ITEM_AGAIN = 'To give a part, letter, box or step later in this call, call this tool again with item set to it.';
 
@@ -114,10 +115,31 @@ function shortProduct(name) {
 function orderName(order) {
   return order.erpOrderId || `order ${spokenCaseNumber(order.orderNumber)}`;
 }
+const productWords = (order) => [...new Set(String(order.productSummary || '').split(', ').map(shortProduct).filter(Boolean))].join(' and ');
+const statusWords = (order) => (order.deliveryStatus ? order.deliveryStatus.toLowerCase() : 'status unknown');
 function orderWords(order) {
-  const products = [...new Set(String(order.productSummary || '').split(', ').map(shortProduct).filter(Boolean))].join(' and ');
-  return `${orderName(order)}${products ? ` for ${products}` : ''}, ${order.deliveryStatus ? order.deliveryStatus.toLowerCase() : 'status unknown'}`;
+  const products = productWords(order);
+  return `${orderName(order)}${products ? ` for ${products}` : ''}, ${statusWords(order)}`;
 }
+
+// The order find_order confirmed, as the agent keeps it in the confirmed_order variable for the rest of the call (a
+// long call drops the tool answer from what the model sees): the reference the other tools take, its products and status.
+function confirmedOrder(order) {
+  const reference = order.erpOrderId ? `order id ${order.erpOrderId}` : `order number ${spokenCaseNumber(order.orderNumber)}`;
+  const products = productWords(order);
+  return `${reference}${products ? ` for ${products}` : ''}, ${statusWords(order)}`;
+}
+
+// What the agent keeps in caller_details about the number of the call, from the call start or from find_customer when
+// it looks that number up: who it is registered to, with their recent orders and open requests, or that it is not on record.
+function callerDetails(phone, contact, records) {
+  const number = `The number for this call, ending ${spokenDigits(phoneEnding(phone))},`;
+  if (!contact) return `${number} is not on record as a customer.`;
+  const owner = contact.name ? `is registered to ${contact.name}` : 'is on record with no name saved, so ask for the full name before registering anything';
+  return `${number} ${owner}. ${records.orderLine}${records.requestLine}`;
+}
+
+const firstNameOf = (contact) => contact.firstName || String(contact.name || '').trim().split(/\s+/)[0] || null;
 
 // The name a caller gave, in both scripts the agent passes it in: customer_name in English letters and
 // customer_name_local as the caller would write it (records hold "Meera Iyer" and "प्रदीप चौधरी" alike).
@@ -300,9 +322,19 @@ function caseResponse(res, result, successMessage, extra = {}, updatedMessage = 
 // `invoiceUploads` (src/crm/invoiceUploads.js) says what became of an uploaded invoice while the caller is on the call.
 // `callStartBudgetMs` is how long the call-start lookup may take, since the greeting waits for it.
 module.exports = function agentToolsRouter({
-  crm, invoiceLinks, invoiceUploads, productGuides, callStartBudgetMs = 1000, now = () => Date.now(), logger = console,
+  crm, invoiceLinks, invoiceUploads, productGuides, callStartBudgetMs = 2000, now = () => Date.now(), logger = console,
 }) {
   const router = express.Router();
+
+  // The caller hears silence while a tool runs, so a slow answer is logged with its time.
+  router.use((req, res, next) => {
+    const started = Date.now();
+    res.on('finish', () => {
+      const ms = Date.now() - started;
+      if (ms >= SLOW_TOOL_MS) logger.warn(`The agent tool ${req.path} took ${ms} ms.`);
+    });
+    next();
+  });
 
   // Every tool but the call start: a PIN code or a mobile number the agent passes is read as it was said ("30 20 20",
   // "३०२०२०", "double nine eight") before the tool runs. A PIN code that fits goes on as its six digits. A number that
@@ -350,22 +382,21 @@ module.exports = function agentToolsRouter({
     if (!inbound || !caller) return res.json({ ...given, caller_details: '', known_customer: false });
 
     // What is on record for the number, so the agent starts the call knowing it and never asks for the number.
-    const number = `The number for this call, ending ${spokenDigits(lastTenDigits(caller).slice(-4))},`;
     let firstName = null;
-    let details = `${number} is not on record as a customer.`;
+    let details = callerDetails(caller, null);
     try {
-      // The contact and every account with the number are looked up together, so the greeting waits for one round.
-      const found = await byDeadline(Promise.all([crm.findContactByPhone(caller), accountsFor(null, caller)]), deadline);
-      const contact = found === LATE ? LATE : found[0];
+      // The contact and every account with the number are looked up together, so the greeting waits for one round
+      // (the accounts' lookup starts first, and the contact's shares it).
+      const found = await byDeadline(Promise.all([accountsFor(null, caller), crm.findContactByPhone(caller)]), deadline);
+      const contact = found === LATE ? LATE : found[1];
       if (contact === LATE) {
         logger.warn(`The caller lookup at call start took over ${callStartBudgetMs} ms; the agent looks the caller up on its first reply.`);
         details = '';
       } else if (contact) {
-        firstName = contact.firstName || String(contact.name || '').trim().split(/\s+/)[0] || null;
-        const records = await byDeadline(recordsOf([...new Set([contact.accountId, ...found[1]].filter(Boolean))]), deadline);
-        const owner = contact.name ? `is registered to ${contact.name}` : 'is on record with no name saved, so ask for the full name before registering anything';
+        firstName = firstNameOf(contact);
+        const records = await byDeadline(recordsOf([...new Set([contact.accountId, ...found[0]].filter(Boolean))]), deadline);
         if (records === LATE) logger.warn(`The caller's orders and requests took over ${callStartBudgetMs} ms at call start; the agent looks them up on its first reply.`);
-        details = records === LATE ? '' : `${number} ${owner}. ${records.orderLine}${records.requestLine}`;
+        details = records === LATE ? '' : callerDetails(caller, contact, records);
       }
     } catch (err) {
       logger.error(`Looking up the caller at call start failed: ${err.message}`);
@@ -481,17 +512,22 @@ module.exports = function agentToolsRouter({
   }
 
   // The agent leaves phone empty for the caller's own number; the number of the call (caller_phone) is used then.
+  // For that number the answer also has caller_details, and caller_first_name while the call has no name yet
+  // (caller_name, from customer_name), which the agent saves as the call start does when its lookup was late: the
+  // caller stays known for the whole call, and a name the call already has (an outbound call's) is never replaced.
   router.post('/customer-lookup', async (req, res) => {
     const { phone, ofCall } = lookupPhone(req.body || {});
     const { postal_code: postalCode } = req.body || {};
+    const nameKnown = Boolean(String(req.body?.caller_name ?? '').trim());
     let contact;
     let accounts = [];
     if (phone) {
-      [contact, accounts] = await Promise.all([crm.findContactByPhone(phone), accountsFor(null, phone)]);
+      [accounts, contact] = await Promise.all([accountsFor(null, phone), crm.findContactByPhone(phone)]);
       if (!contact) {
         return res.json({
           found: false,
-          message: `${ofCall ? `The number for this call, ending ${spokenDigits(phoneEnding(phone))}, is not on record as a customer. ` : 'No customer record matches this number. '}`
+          ...(ofCall ? { caller_details: callerDetails(phone, null) } : {}),
+          message: `${ofCall ? `${callerDetails(phone, null)} ` : 'No customer record matches this number. '}`
             + 'Carry on without saying so, and ask for the order id, order number or invoice number when the concern needs an order.',
         });
       }
@@ -515,11 +551,13 @@ module.exports = function agentToolsRouter({
       });
     }
 
-    const { named, requests, orderLine, requestLine } = await recordsOf([...new Set([contact.accountId, ...accounts].filter(Boolean))]);
-    const firstName = contact.firstName || String(contact.name || '').trim().split(/\s+/)[0] || null;
+    const records = await recordsOf([...new Set([contact.accountId, ...accounts].filter(Boolean))]);
+    const { named, requests, orderLine, requestLine } = records;
+    const firstName = firstNameOf(contact);
     const byCall = ofCall ? `The number for this call, ending ${spokenDigits(phoneEnding(phone))}, is registered to ${contact.name || 'a customer with no name saved'}. ` : '';
     return res.json({
       found: true,
+      ...(ofCall ? { caller_details: callerDetails(phone, contact, records), ...(firstName && !nameKnown ? { caller_first_name: firstName } : {}) } : {}),
       verified_by: phone ? 'mobile' : 'name_and_pin',
       number_ending: phone ? phoneEnding(phone) : null,
       customer_name: contact.name,
@@ -582,6 +620,7 @@ module.exports = function agentToolsRouter({
       found: true,
       number_confirmed: true,
       order_phone: confirmedPhone,
+      confirmed_order: confirmedOrder(order),
       order_id: order.erpOrderId || null,
       order_number: order.orderNumber || null,
       customer_name: order.accountName,
@@ -659,7 +698,8 @@ module.exports = function agentToolsRouter({
       nameElsewhere = Boolean(customerName) && contacts.length > 0 && !named.length;
       const accounts = [...new Set(named.map((c) => c.accountId).filter(Boolean))];
       const orders = accounts.length ? await crm.findRecentOrdersForAccounts(accounts, MAX_ORDERS_LISTED) : [];
-      if (orders.length === 1) return res.json(await orderAnswer(await crm.getOrderById(orders[0].id), phone, 'The order on this number: '));
+      // The orders come with their products, so the one order is answered as found.
+      if (orders.length === 1) return res.json(await orderAnswer(orders[0], phone, 'The order on this number: '));
       if (orders.length > 1) {
         return res.json({
           found: true,

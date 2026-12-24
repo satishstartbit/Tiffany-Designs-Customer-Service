@@ -10,6 +10,10 @@ const { parseItems } = require('./orderItems');
 const MAX_ORDER_LINES = 10;
 const MAX_LINE_QUANTITY = 10;
 const CATALOG_TTL_MS = 10 * 60 * 1000;
+// One call looks the caller's number up several times (call start, find_customer, find_order, the request tools), so
+// the contacts found for a number are kept this long, for at most this many numbers.
+const CONTACT_CACHE_MS = 2 * 60 * 1000;
+const CONTACT_CACHE_SIZE = 500;
 const STATE_ALIASES = { 'new delhi': 'delhi', 'nct of delhi': 'delhi', orissa: 'odisha', pondicherry: 'puducherry' };
 // Words that say nothing about which product is meant; a query of only these lists the whole catalog.
 const GENERIC_WORDS = new Set([
@@ -109,6 +113,8 @@ function soqlDateTime(value) {
   return new Date(value).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
+const productSummaryOf = (items) => items.map((i) => i.productName).filter(Boolean).join(', ');
+
 function toOrder(row, items = []) {
   if (!row) return null;
   return {
@@ -127,7 +133,7 @@ function toOrder(row, items = []) {
     postalCode: row.ShippingPostalCode,
     state: row.ShippingState,
     items,
-    productSummary: items.map((i) => i.productName).filter(Boolean).join(', '),
+    productSummary: productSummaryOf(items),
   };
 }
 
@@ -250,7 +256,11 @@ async function findOrderFromReferences(lookups, { orderId, orderNumber, invoiceN
     }
     return matches;
   };
-  const chosen = async (matches) => ({ order: await lookups.getOrderById(matches[0].id) || matches[0] });
+  // The match already has the order's fields, so only its products are read (withItems); lookups without it read the
+  // order again.
+  const chosen = async (matches) => ({
+    order: (lookups.withItems ? await lookups.withItems(matches[0]) : await lookups.getOrderById(matches[0].id)) || matches[0],
+  });
 
   // The order id or order number, said in full or as the number at its end ("1009" for TD-ORD-1009).
   for (const reference of references) {
@@ -301,9 +311,25 @@ function createCrm({
     return recordTypes[RECORD_TYPE_BY_SERVICE_TYPE[serviceType]] || null;
   }
 
+  // The contacts of the numbers looked up in the last CONTACT_CACHE_MS, each as the promise of its lookup, so lookups
+  // made at the same time share one. A number with no contact, or a lookup that failed, is not kept, so a customer
+  // added elsewhere is found at once; a contact this server saves clears them all (forgetContacts).
+  const contactCache = new Map();
+  const forgetContacts = () => contactCache.clear();
+  function keptContacts(digits) {
+    const kept = contactCache.get(digits);
+    if (kept && kept.until > now()) return kept.contacts;
+    if (kept) contactCache.delete(digits);
+    return null;
+  }
+
   async function findContactByPhone(phone) {
     const digits = lastTenDigits(phone);
     if (!digits) return null;
+    // Every contact with the number, when a lookup of them has them or is getting them: the first is the one below.
+    const kept = keptContacts(digits);
+    const contacts = kept && await kept.catch(() => null);
+    if (contacts) return contacts[0] ? { ...contacts[0] } : null;
     const results = await salesforce.search(
       `FIND {${escapeSosl(digits)}} IN PHONE FIELDS RETURNING Contact(${CONTACT_FIELDS} ORDER BY CreatedDate) LIMIT 5`,
     );
@@ -322,6 +348,19 @@ function createCrm({
   async function findContactsByPhone(phone) {
     const digits = lastTenDigits(phone);
     if (!digits) return [];
+    let contacts = keptContacts(digits);
+    if (!contacts) {
+      contacts = searchContacts(digits);
+      const entry = { contacts, until: now() + CONTACT_CACHE_MS };
+      if (contactCache.size >= CONTACT_CACHE_SIZE) contactCache.delete(contactCache.keys().next().value);
+      contactCache.set(digits, entry);
+      const drop = () => { if (contactCache.get(digits) === entry) contactCache.delete(digits); };
+      contacts.then((found) => { if (!found.length) drop(); }, drop);
+    }
+    return (await contacts).map((c) => ({ ...c }));
+  }
+
+  async function searchContacts(digits) {
     const forms = [`+91${digits}`, digits].map((f) => `'${f}'`).join(', ');
     const [searched, exact] = await Promise.all([
       salesforce.search(`FIND {${escapeSosl(digits)}} IN PHONE FIELDS RETURNING Contact(${CONTACT_FIELDS} ORDER BY CreatedDate) LIMIT 20`),
@@ -357,6 +396,14 @@ function createCrm({
       `SELECT Product2Id, Product2.Name, Product2.ProductCode, Quantity FROM OrderItem WHERE OrderId = '${escapeSoql(orderId)}'`,
     );
     return rows.map((r) => ({ productId: r.Product2Id, productName: r.Product2?.Name, productCode: r.Product2?.ProductCode, quantity: r.Quantity }));
+  }
+
+  // An order found without its products (findOrdersByReference, findOrdersByInvoice), with them: one query, where
+  // getOrderById reads the order again first.
+  async function withItems(order) {
+    if (!order) return null;
+    const items = await getOrderItems(order.id);
+    return { ...order, items, productSummary: productSummaryOf(items) };
   }
 
   async function queryOrder(where) {
@@ -539,6 +586,7 @@ function createCrm({
       MobilePhone: phone,
       ...contactFields,
     }));
+    forgetContacts();
     return { id: contact.id, accountId: account.id, name, created: true };
   }
 
@@ -547,6 +595,7 @@ function createCrm({
   async function nameCustomer(contact, name) {
     const words = name.split(' ');
     await salesforce.update('Contact', contact.id, { FirstName: words[0], LastName: words.slice(1).join(' ') });
+    forgetContacts();
     if (contact.accountId) {
       const [account] = await salesforce.query(`SELECT Name FROM Account WHERE Id = '${escapeSoql(contact.accountId)}' LIMIT 1`);
       if (account && !hasName(account.Name)) await salesforce.update('Account', contact.accountId, { Name: name });
@@ -782,7 +831,7 @@ function createCrm({
     let where;
     if (erpOrderId) {
       const found = await findOrderByReference(erpOrderId);
-      const order = found ? await getOrderById(found.id) : null;
+      const order = found ? await withItems(found) : null;
       const productIds = (order?.items || []).map((i) => i.productId).filter(Boolean);
       if (!productIds.length) return [];
       where = `Product__c IN (${productIds.map((id) => `'${escapeSoql(id)}'`).join(', ')})`;
@@ -814,7 +863,7 @@ function createCrm({
 
     const needsOrder = mapping.serviceType !== 'General Query';
     const found = await findOrderFromReferences(
-      { findOrdersByReference, findOrdersByInvoice, findContactByPhone, findAccountIdsByPhone, getOrderById },
+      { findOrdersByReference, findOrdersByInvoice, findContactByPhone, findAccountIdsByPhone, getOrderById, withItems },
       { orderId: input.erpOrderId, orderNumber: input.orderNumber, invoiceNumber: input.invoiceNumber, phone: input.phone },
     );
     let { order } = found;
@@ -1243,9 +1292,11 @@ function createCrm({
     findContactByPhone,
     findContactsByPhone,
     findAccountIdsByPhone,
+    forgetContacts,
     findRecentOrdersForAccounts,
     getContactById,
     getOrderById,
+    withItems,
     getOrderByErpId,
     getOrderByInvoice,
     findRecentOrdersForAccount,

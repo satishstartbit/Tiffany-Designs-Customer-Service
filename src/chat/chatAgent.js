@@ -51,7 +51,8 @@ function createChatAgent({ llm, tools, promptFile = PROMPT_FILE, now = () => Dat
     .replace('{{today}}', todayInIst(now()))
     .replace('{{phone_ending}}', s.vars.customer_phone.slice(-4))
     .replace('{{customer_name}}', s.vars.customer_name || 'not known')
-    .replace('{{caller_details}}', s.vars.caller_details || 'not looked up yet; call find_customer when the customer\'s orders or requests are needed.');
+    .replace('{{caller_details}}', s.vars.caller_details || 'not looked up yet; call find_customer when the customer\'s orders or requests are needed.')
+    .replace('{{confirmed_order}}', s.vars.confirmed_order || 'none yet');
 
   function sweep() {
     for (const [id, s] of sessions) if (now() - s.lastAt > SESSION_IDLE_MS) sessions.delete(id);
@@ -74,6 +75,7 @@ function createChatAgent({ llm, tools, promptFile = PROMPT_FILE, now = () => Dat
       customer_name: caller.customer_name || '',
       caller_details: caller.caller_details || '',
       order_phone: '',
+      confirmed_order: '',
     };
     const reply = caller.opening_line || GREETING;
     const id = crypto.randomUUID();

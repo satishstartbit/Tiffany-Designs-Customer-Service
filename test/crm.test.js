@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createCrm, requestDetails, SERVICE_TYPES, escapeSoql, escapeSosl } = require('../src/crm/crm');
+const { createCrm, findOrderFromReferences, requestDetails, SERVICE_TYPES, escapeSoql, escapeSosl } = require('../src/crm/crm');
 
 function fakeSalesforce({ queries = {}, search = [], describe = {} } = {}) {
   const log = { queries: [], searches: [], creates: [], updates: [], batches: [], deletes: [], describes: [] };
@@ -107,6 +107,54 @@ test('findContactByPhone finds a contact created moments ago, before search has 
   const contact = await createCrm({ salesforce: sf }).findContactByPhone('090000 00099');
   assert.equal(contact.id, '003NEW');
   assert.match(sf.log.queries[0], /WHERE MobilePhone IN \('\+919000000099', '9000000099'\) OR Phone IN \('\+919000000099', '9000000099'\) ORDER BY CreatedDate LIMIT 1$/);
+});
+
+test('the contacts found for a number are kept a short while, shared by lookups made together, and cleared by a save', async () => {
+  let time = Date.parse('2026-12-24T10:00:00+05:30');
+  const aarav = { Id: '003A', FirstName: 'Aarav', LastName: 'Sharma', AccountId: '001A', MobilePhone: '+919876543210' };
+  const sf = fakeSalesforce({ search: [aarav] });
+  const crm = createCrm({ salesforce: sf, now: () => time });
+
+  const [accounts, contact] = await Promise.all([crm.findAccountIdsByPhone('9876543210'), crm.findContactByPhone('+91 98765 43210')]);
+  assert.deepEqual(accounts, ['001A']);
+  assert.equal(contact.id, '003A');
+  assert.equal(sf.log.searches.length, 1, 'the lookups made together share one search');
+  (await crm.findContactsByPhone('09876543210'))[0].name = 'Changed';
+  assert.equal((await crm.findContactByPhone('9876543210')).name, 'Aarav Sharma', 'each lookup gets its own copy');
+  assert.equal(sf.log.searches.length, 1, 'a later lookup in the call needs no Salesforce round');
+
+  time += 2 * 60 * 1000 + 1;
+  await crm.findContactsByPhone('9876543210');
+  assert.equal(sf.log.searches.length, 2, 'kept two minutes');
+
+  await crm.resolveOrCreateContact('+919000000001', 'Ravi Kumar');
+  const searched = sf.log.searches.length;
+  await crm.findContactsByPhone('9876543210');
+  assert.equal(sf.log.searches.length, searched + 1, 'a customer this server saves clears what was kept');
+
+  const none = fakeSalesforce({ search: [] });
+  const fresh = createCrm({ salesforce: none });
+  assert.deepEqual(await fresh.findContactsByPhone('9000000002'), []);
+  assert.equal(await fresh.findContactByPhone('9000000002'), null);
+  assert.equal(none.log.searches.length, 2, 'a number with no contact is looked up again, so a customer added elsewhere is found at once');
+
+  const down = fakeSalesforce();
+  down.search = async () => { throw new Error('Salesforce is down'); };
+  const flaky = createCrm({ salesforce: down });
+  await assert.rejects(flaky.findContactsByPhone('9876543210'), /Salesforce is down/);
+  down.search = async () => [aarav];
+  assert.equal((await flaky.findContactsByPhone('9876543210'))[0].id, '003A', 'a failed lookup is not kept');
+});
+
+test('an order found by a reference is read once, with its products', async () => {
+  const sf = fakeSalesforce({
+    queries: { ...ORG, 'FROM OrderItem': () => [{ Product2Id: '01tW', Product2: { Name: 'Demo 3-Door Wardrobe' }, Quantity: 1 }] },
+  });
+  const { order } = await findOrderFromReferences(createCrm({ salesforce: sf }), { orderId: 'TD-ORD-1001' });
+  assert.equal(order.erpOrderId, 'TD-ORD-1001');
+  assert.equal(order.productSummary, 'Demo 3-Door Wardrobe');
+  assert.equal(sf.log.queries.filter((q) => q.includes('FROM Order ')).length, 1, 'the order found is not read again');
+  assert.equal(sf.log.queries.filter((q) => q.includes('FROM OrderItem')).length, 1);
 });
 
 test('getOrderByErpId reads the org order fields and line items', async () => {

@@ -135,6 +135,23 @@ test('a chat starts like a website call and answers with the voice agent\'s tool
   assert.equal(second.messages.at(-1).content, 'Rocco Walky, hardware K: Handle x 1.\nFields: found=true');
 });
 
+test('the order find_order confirmed stays in the chat\'s instructions', async () => {
+  const llm = fakeLlm([
+    { content: '', tool_calls: [{ id: 'c1', function: { name: 'find_order', arguments: '{"order_id":"TD-ORD-1001"}' } }] },
+    { content: 'Found it.' },
+    { content: 'Still here.' },
+  ]);
+  const callTool = async (path) => (path === '/api/agent/call-start'
+    ? { customer_phone: '+919876543210', caller_details: '' }
+    : { message: 'Order TD-ORD-1001 was delivered.', found: true, number_confirmed: true, order_phone: '+919876543210', confirmed_order: 'order id TD-ORD-1001 for Demo 3-Door Wardrobe, delivered' });
+  const agent = createChatAgent({ llm, tools: createChatTools(), logger: { warn() {}, error() {} } });
+  const { id } = await agent.start({ phone: '9876543210', callTool });
+  await agent.send({ id, text: 'order TD-ORD-1001', callTool });
+  await agent.send({ id, text: 'aur?', callTool });
+  assert.match(llm.seen[0].messages[0].content, /Order confirmed in this chat: none yet\./);
+  assert.match(llm.seen[2].messages[0].content, /Order confirmed in this chat: order id TD-ORD-1001 for Demo 3-Door Wardrobe, delivered\./);
+});
+
 test('a chat message that fails is taken back, a busy chat waits, and an unknown or long chat is over', async () => {
   const llm = fakeLlm([new Error('The chat model did not answer'), { content: 'Hello again' }]);
   const callTool = async () => ({});

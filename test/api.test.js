@@ -478,6 +478,44 @@ test.describe('agent tools used during a call', () => {
     assert.match(unknown.body.message, /^No customer record matches this number\. Carry on without saying so/);
   });
 
+  test('a lookup of the number of the call answers what the agent keeps for the whole call, and no other lookup does', async (t) => {
+    const s = await startTestServer();
+    t.after(s.close);
+    const call = (path, body) => s.call('POST', `/api/agent/${path}`, { body, headers: s.agent }).then((r) => r.body);
+    const AARAV = '+919876543210';
+
+    const caller = await call('customer-lookup', { caller_phone: AARAV });
+    assert.equal(caller.caller_first_name, 'Aarav', 'saved to customer_name');
+    assert.equal(caller.caller_details, 'The number for this call, ending 3 2 1 0, is registered to Aarav Sharma. Recent orders: TD-ORD-1001 for '
+      + 'Demo 3-Door Wardrobe, delivered. Open requests: 1063 for Installation, Appointment Scheduled.', 'what the call start gives');
+    assert.equal((await call('customer-lookup', { phone: '98765 43210', caller_phone: AARAV })).caller_first_name, 'Aarav', 'the number of the call, said');
+    const named = await call('customer-lookup', { caller_phone: AARAV, caller_name: 'Aarav Sharma' });
+    assert.equal(named.caller_first_name, undefined, 'a name the call already has, such as an outbound call\'s, is kept');
+    assert.match(named.caller_details, /is registered to Aarav Sharma\./);
+    const unknown = await call('customer-lookup', { caller_phone: '+919000000000' });
+    assert.equal(unknown.caller_details, 'The number for this call, ending 0 0 0 0, is not on record as a customer.');
+    assert.equal(unknown.caller_first_name, undefined);
+
+    const another = await call('customer-lookup', { phone: '98765 43210', caller_phone: '+919820011111' });
+    assert.equal(another.found, true);
+    assert.equal(another.caller_first_name, undefined, 'another number never changes who the caller is');
+    assert.equal(another.caller_details, undefined);
+    const byName = await call('customer-lookup', { customer_name: 'Aarav Sharma', postal_code: '110001' });
+    assert.equal(byName.found, true);
+    assert.equal(byName.caller_first_name, undefined);
+    assert.equal(byName.caller_details, undefined);
+    assert.equal((await call('customer-lookup', { phone: '9000000000', caller_phone: AARAV })).caller_details, undefined);
+
+    assert.equal((await call('order-lookup', { order_id: 'TD-ORD-1001', caller_phone: AARAV })).confirmed_order,
+      'order id TD-ORD-1001 for Demo 3-Door Wardrobe, delivered', 'saved to confirmed_order');
+    assert.equal((await call('order-lookup', { order_number: '122', caller_phone: '9820011111' })).confirmed_order,
+      'order number 122 for Demo Kids Bed, status unknown', 'a phone order by its order number, as find_order takes it');
+    assert.equal((await call('order-lookup', { order_id: 'TD-ORD-1001', caller_phone: '9820011111' })).confirmed_order, undefined, 'not confirmed');
+    const several = await call('order-lookup', { caller_phone: '9820011111' });
+    assert.equal(several.several_orders, true);
+    assert.equal(several.confirmed_order, undefined, 'not one order yet');
+  });
+
   test('a tool whose lookup or save fails still answers 200, with what to do next', async (t) => {
     const s = await startTestServer();
     t.after(s.close);

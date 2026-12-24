@@ -409,6 +409,7 @@ function createInvoiceUploads({ salesforce, crm, linkDays = 7, productCodePrefix
         const created = await salesforce.create('Contact', compact({
           AccountId: row.AccountId, ...named, MobilePhone: invoice.phone || link?.phone, Email: invoice.email, ...mailing,
         }));
+        crm.forgetContacts?.();
         changes.push({ label: 'Customer contact', from: null, to: `${name} (new contact)` });
         return { contactId: created.id, changes, problems, linkContact: created.id };
       }
@@ -426,6 +427,7 @@ function createInvoiceUploads({ salesforce, crm, linkDays = 7, productCodePrefix
     };
     const diff = differences(contact, wanted);
     const refused = await save('Contact', contact.Id, diff.fields);
+    crm.forgetContacts?.();
     changes.push(...diff.changes.filter((c) => !refused.some((r) => r.field === c.field)));
     problems.push(...refused.map((r) => `${LABELS[r.field] || r.field} was not changed: ${r.reason}`));
     return { contactId: contact.Id, changes, problems, linkContact: row.CustomerAuthorizedById ? null : contact.Id };

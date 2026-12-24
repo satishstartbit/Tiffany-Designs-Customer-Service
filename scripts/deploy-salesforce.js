@@ -79,7 +79,7 @@ async function startDeploy(zip, checkOnly) {
 
 async function waitForDeploy(id) {
   for (;;) {
-    const { deployResult } = await sfRequest(`/metadata/deployRequest/${id}?includeDetails=true`);
+    const { deployResult } = await sfRequest(`/metadata/deployRequest/${id}?includeDetails=true`, { timeoutMs: 30000 });
     if (deployResult.done) return deployResult;
     process.stdout.write('.');
     await new Promise((resolve) => setTimeout(resolve, 3000));
