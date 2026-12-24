@@ -65,6 +65,9 @@ module.exports = {
   // Delivery check calls placed by /cron/run, all of a run's calls at once.
   deliveryCalls: {
     maxPerRun: int(env.DELIVERY_CALLS_PER_RUN, 20),
+    // Orders of one customer one call covers. Above 1 needs an agent version (SARVAM_APP_VERSION) with more_orders,
+    // since Sarvam drops a variable the agent lacks and the call would cover only the first order.
+    ordersPerCall: int(env.DELIVERY_CALLS_ORDERS_PER_CALL, 1),
     // "true" calls only while the service team is working; otherwise calls go out at any hour.
     serviceHoursOnly: env.DELIVERY_CALLS_SERVICE_HOURS_ONLY === 'true',
   },

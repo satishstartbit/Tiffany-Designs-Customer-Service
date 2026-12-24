@@ -32,22 +32,40 @@ function skipReason(order, { called, openRequests, followUps, fromInvoice = new 
 
 const orderRef = (order) => order.erpOrderId || order.orderNumber;
 
-// The orders a run calls: at most maxPerRun, and one per number, since a second call to a phone already ringing would
-// not get through. The rest are called on a later run.
-function pickBatch(due, maxPerRun) {
-  const phones = new Set();
-  const batch = [];
+// The person a call asks for by name; orders of the same person on one number can share a call.
+const personKey = (customer) => String(customer?.name || customer?.id || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+// The calls a run places: at most maxPerRun, and one to each number, since a second call to a phone already ringing
+// would not get through. A call covers up to ordersPerCall orders of the person it asks for, oldest first. The rest, and
+// orders of someone else on the same number, are called on a later run.
+function pickCalls(due, { maxPerRun, ordersPerCall = 1 }) {
+  const byPhone = new Map();
+  const calls = [];
   const deferred = [];
   for (const order of due) {
     const phone = mobileToCall(order.customer);
-    if (batch.length < maxPerRun && !phones.has(phone)) {
-      phones.add(phone);
-      batch.push(order);
+    const call = byPhone.get(phone);
+    if (!call && calls.length < maxPerRun) {
+      const next = { phone, person: personKey(order.customer), orders: [order] };
+      byPhone.set(phone, next);
+      calls.push(next);
+    } else if (call && call.person === personKey(order.customer) && call.orders.length < ordersPerCall) {
+      call.orders.push(order);
     } else {
       deferred.push(order);
     }
   }
-  return { batch, deferred };
+  return { calls, deferred };
+}
+
+// The orders a call covers after its first (more_orders). The prompt puts it straight after the first order's delivery
+// date in the line the agent says, so it starts with a comma, and a call about one order sends nothing.
+function moreOrdersLine(orders, products) {
+  const each = orders.map((o) => {
+    const date = formatDate(o.deliveryDate);
+    return `order ${orderRef(o)}${products[o.id] ? `, the ${products[o.id]}` : ''}${date ? `, delivered on ${date}` : ''}`;
+  });
+  return `, and also ${each.join(', and ')}`;
 }
 
 function createDeliveryCalls({ orders, crm, sarvam, scheduler, config, now = () => Date.now(), logger = console }) {
@@ -80,37 +98,45 @@ function createDeliveryCalls({ orders, crm, sarvam, scheduler, config, now = () 
     }
   }
 
-  async function place(order, productName) {
-    const phone = mobileToCall(order.customer);
+  // One call about the orders in `call`: the first is the call's order (and gets its call log), the others go to the
+  // agent in more_orders. Every one of them is marked as called.
+  async function place(call, products) {
+    const [order, ...more] = call.orders;
     const name = order.customer?.name || null;
+    const markAll = async (attemptId) => {
+      const errors = [];
+      for (const o of call.orders) errors.push(await markCalled(o, attemptId));
+      return errors.find(Boolean) || null;
+    };
     try {
       const { attemptId } = await sarvam.startCall({
-        phone,
+        phone: call.phone,
         variables: {
           [VARS.customerName]: name,
-          [VARS.customerPhone]: phone,
+          [VARS.customerPhone]: call.phone,
           [VARS.orderNumber]: orderRef(order),
-          [VARS.productName]: productName,
+          [VARS.productName]: products[order.id],
           delivery_date: formatDate(order.deliveryDate),
           [VARS.deliveryCity]: order.city,
           [VARS.callReason]: CALL_REASON,
+          ...(more.length ? { [VARS.moreOrders]: moreOrdersLine(more, products) } : {}),
           opening_line: openingLine(name),
         },
         overrides: { initial_bot_message: openingLine(name), initial_language_name: OPENING_LANGUAGE },
         webhook: webhookFor(order),
       });
-      const markerError = await markCalled(order, attemptId);
+      const markerError = await markAll(attemptId);
       return { attemptId, ...(markerError ? { markerError } : {}) };
     } catch (err) {
       // Sarvam answered and refused, so nobody was called and the next run tries again. Without an answer the call
-      // may have gone out, so the order is marked as called all the same.
-      if (!/^(Sarvam|Instant calls)/.test(err.message)) await markCalled(order, null);
+      // may have gone out, so its orders are marked as called all the same.
+      if (!/^(Sarvam|Instant calls)/.test(err.message)) await markAll(null);
       throw err;
     }
   }
 
   async function check(dryRun) {
-    const { maxPerRun, serviceHoursOnly } = config.deliveryCalls;
+    const { serviceHoursOnly } = config.deliveryCalls;
     const hours = await crm.getServiceHours();
     if (serviceHoursOnly && !hours.open && !dryRun) return { skipped: 'outside_service_hours', opensAt: hours.opensAt };
 
@@ -129,27 +155,29 @@ function createDeliveryCalls({ orders, crm, sarvam, scheduler, config, now = () 
       if (reason) (skipped[reason] ||= []).push(orderRef(order));
       else due.push(order);
     }
-    const { batch, deferred } = pickBatch(due, maxPerRun);
+    const { calls, deferred } = pickCalls(due, config.deliveryCalls);
+    // Each call is listed with the orders it covers.
+    const refs = (call) => call.orders.map(orderRef);
     const summary = { dryRun, serviceOpen: hours.open, deliveredOn: today, checked: delivered.length, skipped, deferred: deferred.map(orderRef) };
-    if (dryRun) return { ...summary, wouldCall: batch.map(orderRef) };
+    if (dryRun) return { ...summary, wouldCall: calls.map(refs) };
 
-    const products = await orders.productNames(batch.map((o) => o.id));
-    const outcomes = await Promise.allSettled(batch.map((order) => place(order, products[order.id])));
+    const products = await orders.productNames(calls.flatMap((call) => call.orders.map((o) => o.id)));
+    const outcomes = await Promise.allSettled(calls.map((call) => place(call, products)));
     const placed = [];
     const failed = [];
     outcomes.forEach((outcome, i) => {
-      const order = batch[i];
+      const call = calls[i];
       if (outcome.status === 'fulfilled') {
-        placed.push({ order: orderRef(order), ...outcome.value });
+        placed.push({ orders: refs(call), ...outcome.value });
       } else {
-        logger.error(`Delivery check call for order ${order.id} failed: ${outcome.reason.message}`);
-        failed.push({ order: orderRef(order), error: outcome.reason.message });
+        logger.error(`Delivery check call for order ${call.orders.map((o) => o.id).join(', ')} failed: ${outcome.reason.message}`);
+        failed.push({ orders: refs(call), error: outcome.reason.message });
       }
     });
     return { ...summary, placed, failed };
   }
 
-  // One pass: find the orders delivered today, apply the rules and call every one that is due, all at once. dryRun
+  // One pass: find the orders delivered today, apply the rules and call every customer who is due, all at once. dryRun
   // calls nobody.
   async function run({ dryRun = false } = {}) {
     if (!dryRun && !sarvam.canStartCalls) {

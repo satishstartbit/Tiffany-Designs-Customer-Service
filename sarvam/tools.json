@@ -1,9 +1,9 @@
 {
   "agent_id": "Tiffany-Des-4ab4474a-620f",
   "agent_note": "The stage agent named by SARVAM_AGENT_ID in .env (shown in Sarvam as Tiffany Designs Customer Service prod since 2026-12-24, Stage before). The earlier agent Tiffany-Des-0db8e21d-e099 still exists, with its own older tools calling https://tiffany-designs-customer-service.onrender.com/.",
-  "committed_version": 29,
-  "draft_version": 30,
-  "draft_note": "Draft 30 (pushed 2026-12-24, not committed; commit it only after the server of the same change is deployed and a chat on it passes): the prompt in agent-prompt.md is rewritten from about 72,400 to under 20,000 characters (the same rules, each said once, leaving to the tool messages what they already say) and shows the new agent variable confirmed_order; find_customer saves caller_details, and customer_name (from caller_first_name) while it is empty, when it looks up the number of this call (it gets the new input caller_name from customer_name), and find_order saves confirmed_order, so a long call that drops those answers from what the model sees keeps the caller and the order. The prompt also has the skeleton headings Sarvam asks for (Persona, Environment and Situation, Objective, Speaking style rules, Facts, Conversation guidelines, Guardrails). A text chat on draft 30, on the server before this change, read 30 20 20 as the PIN code 3 0 2 0 2 0 through check_number, shared nothing about an order before its number was confirmed, and gave the Rocco Walky Kitchen Island assembly guide (9 steps) without a greeting reply, so the long guide answer fits the token budget. Version 29 (committed from the dashboard as Changes in settings) has the prompt and tools of version 28. Version 28 (drafted 2026-11-13, committed from the dashboard as v29) is version 27 with the spoken number fix: a new tool check_number (/api/agent/check-number, which answers 404 until the server of this change is deployed; the agent then hears its failure line and carries on) and the prompt, which has the agent check every PIN code or mobile number the customer says with it, read the digits back for a yes, ask digit by digit when it does not fit and offer a call back after two tries. The other tools are unchanged. On call 20261113/d2bd65a1-17:54:22 the caller's PIN code was written by the speech recogniser as 30 20 20 and the agent, counting the digits itself, refused it three times as five digits. The agent now joins a number heard in groups, as words, with double or triple, or over two turns, never counts the digits of a PIN code or a mobile number or says a number is too short or too long, says a PIN code back digit by digit, and passes every digit heard to the tool, which checks it. With the server of the same change (src/rules.js digitsSaid, src/routes/agentTools.js saidNumberProblem) every tool reads postal_code, phone, order_phone and alternate_phone as said (30 20 20, Indian script digits, digit words, double and triple) and answers a number that does not fit with the digits heard and their count; check_service_area says a valid PIN code back digit by digit. Until that server is deployed the old messages still apply (That PIN code is not valid). Version 27 (committed 2026-11-11) is version 26 with the parts and open request changes, and needs the server of the same change deployed first: get_product_guide takes item (one sticker number, hardware letter, step, box, hardware or a part name such as cam bolt) and answers with just that, so on a long call the agent looks a detail up again instead of giving it from memory (the full guide drops out of view and the agent made letters and counts up); the prompt never lets it give a part, letter or count from memory, goes through a delivery check box by box, says counts as one number (अड़सठ for 68) and no longer has the cam bolts, letter A example; book_installation and register_service_request lose new_request and answer updated: a request of the same kind as one open on the order is added to that one (a reschedule moves it), and a new one is registered only when none of that kind is open. Version 26 (committed 2026-11-11) is version 23 with the context and token fixes: every tool description and input shortened (about 41,900 to 23,600 characters the model reads), because with token_based_truncation a long tool answer pushed the customer's words out and the agent replied with its greeting, and long calls lost the name and the order; the prompt keeps everything learned in the call (name, order, numbers, address, slot) and never asks for it again, answers product questions from get_product_guide, never invents counts, and never repeats the opening line; place_order no longer requires customer_name; find_order shows customer_name; temperature 0.5. Version 25 is version 24 (the same as 23) frozen; version 24 was committed from the dashboard and the phone deployment points at it. Version 23 (committed 2026-11-11) is version 22 with the order search and request details change, and needs the server of the same change deployed first: find_order without an order reference finds the orders on the number on every customer record the number is on (one is answered in full, several are named to choose from), narrowed by customer_name (in English letters, with customer_name_local in Hindi script, on find_order, find_customer and check_request_status), and finds them by customer_name with postal_code for a caller whose number is not on the order (named only, until a number confirms one); check_request_status tells what each request noted (the issue, the part and quantity, the order and product, the slot asked for) and gives the latest requests when none is open; after an invoice upload, find_order gets the WhatsApp number as order_phone. Version 22 (committed 2026-11-11) is version 21 with the caller number fix, and needs the server of the same change deployed first: find_customer, find_order, get_details_on_file, check_request_status and get_service_history are called with phone left empty for the number of this call, which the server takes from caller_phone (customer_phone); find_customer, check_request_status and get_service_history send caller_phone for the first time; a phone the model passes no longer confirms an order (only caller_phone and order_phone do); and the prompt has the agent never write, guess or say the digits of the number of this call. Version 21 (committed 2026-11-11) is version 20 with automatic language detection on for Hindi and English. Earlier: Draft 19 (2026-10-30, not committed) has every tool below as written here and the prompt in agent-prompt.md: book_installation, register_service_request, request_human_callback, place_order and save_customer_details take use_calling_number (the server puts the number of the call, from caller_phone, on the record, so the model never types the caller's digits) and contact_number_ending (the last four digits the caller confirmed; the server saves nothing on any other number and answers with the number to say back), and send_invoice_upload_link takes use_calling_number; check_invoice_upload (new) tells the agent, once the caller says the invoice is uploaded, which order the upload found or added, so the request goes on in the same call; identify_caller times out after 3 seconds (was 6) and the server answers it within CALL_START_BUDGET_MS; the default opening_line is the Hindi welcome; the silence nudges wait 10, 15, 20 and 15 seconds (a minute before the call ends). Version 18 (committed 2026-10-30) is the same without those. Version 18 and draft 19: find_order gives an order's details only once a number given in the call is the mobile number the order was placed with (number_confirmed), asks for that number otherwise (order_phone), and saves it to the agent variable order_phone; get_details_on_file, get_installation_address and the three request tools send order_phone and caller_phone (from customer_phone), and the server registers installation, damage and replacement requests only for a confirmed order. The invoice upload takes only invoices sold by Tiffany Designs Private Limited and adds the order from the invoice when none matches. Version 17 added order_number to the request tools; versions 14 to 16 had earlier copies of them. identify_caller runs at call start (lifecycle on_start) and saves customer_phone, customer_name, opening_line and caller_details. The live phone deployment answers with the version it names.",
+  "committed_version": 31,
+  "draft_version": 32,
+  "draft_note": "Draft 32 (pushed 2026-12-24, not committed): version 31 with the prompt in agent-prompt.md cut from 19,998 to 19,431 characters with the same rules. What was said twice is said once (order details only once find_order confirms the number, now in the guardrails only; an injury goes to a call back through the safety guardrail; a step out of view is looked up again under Product details), and the caller record, the confirmed order and the service update are shown once each instead of up to four times, so a long caller_details is no longer repeated in what the model reads (each variable in the prompt is replaced with its value). The tools are those of version 31. Text chats on draft 32 read 98100 00001 back as 9 8 1 0 0, 0 0 0 0 1 through check_number, shared TD-ORD-1001 only once that number confirmed it, named its open damage and installation requests, saved confirmed_order (order id TD-ORD-1001 for Demo Study Table, delivered) and order_phone, gave the Rocco Walky Kitchen Island assembly guide (9 steps) without a greeting reply, and took an installation for the confirmed order later without asking for it again; it asked whether to install at the delivery address before calling get_installation_address, as version 31 did in one of two chats. Draft 32 then adds the agent variable more_orders (string, empty by default, set only by the server): on a delivery check call about several orders of one customer (DELIVERY_CALLS_ORDERS_PER_CALL above 1) it holds the words said straight after the first order's delivery date (, and also order X, the product, delivered on date), so the one question about the delivery covers every order; Phase 1 step 4 handles an installation, a problem or assembly help for each order by its own number, and Phase 11 closes only once every order is settled (prompt 19,760 characters, sha 55af08a8a89da838). With the other orders in a separate variable and an instruction to name them, 3 of 4 eval runs named them; with the phrase written by the server, 4 of 4 named both orders in the first question and none closed early, and a delivery check about one order read as before (2 of 2). The tools are unchanged. Version 30 (drafted 2026-12-24 as draft 30 and committed from the dashboard as 31 after the server of the same change was pushed; version 31, committed as 32, is the same): the prompt in agent-prompt.md is rewritten from about 72,400 to under 20,000 characters (the same rules, each said once, leaving to the tool messages what they already say) and shows the new agent variable confirmed_order; find_customer saves caller_details, and customer_name (from caller_first_name) while it is empty, when it looks up the number of this call (it gets the new input caller_name from customer_name), and find_order saves confirmed_order, so a long call that drops those answers from what the model sees keeps the caller and the order. The prompt also has the skeleton headings Sarvam asks for (Persona, Environment and Situation, Objective, Speaking style rules, Facts, Conversation guidelines, Guardrails). A text chat on draft 30, on the server before this change, read 30 20 20 as the PIN code 3 0 2 0 2 0 through check_number, shared nothing about an order before its number was confirmed, and gave the Rocco Walky Kitchen Island assembly guide (9 steps) without a greeting reply, so the long guide answer fits the token budget. Version 29 (committed from the dashboard as Changes in settings) has the prompt and tools of version 28. Version 28 (drafted 2026-11-13, committed from the dashboard as v29) is version 27 with the spoken number fix: a new tool check_number (/api/agent/check-number, which answers 404 until the server of this change is deployed; the agent then hears its failure line and carries on) and the prompt, which has the agent check every PIN code or mobile number the customer says with it, read the digits back for a yes, ask digit by digit when it does not fit and offer a call back after two tries. The other tools are unchanged. On call 20261113/d2bd65a1-17:54:22 the caller's PIN code was written by the speech recogniser as 30 20 20 and the agent, counting the digits itself, refused it three times as five digits. The agent now joins a number heard in groups, as words, with double or triple, or over two turns, never counts the digits of a PIN code or a mobile number or says a number is too short or too long, says a PIN code back digit by digit, and passes every digit heard to the tool, which checks it. With the server of the same change (src/rules.js digitsSaid, src/routes/agentTools.js saidNumberProblem) every tool reads postal_code, phone, order_phone and alternate_phone as said (30 20 20, Indian script digits, digit words, double and triple) and answers a number that does not fit with the digits heard and their count; check_service_area says a valid PIN code back digit by digit. Until that server is deployed the old messages still apply (That PIN code is not valid). Version 27 (committed 2026-11-11) is version 26 with the parts and open request changes, and needs the server of the same change deployed first: get_product_guide takes item (one sticker number, hardware letter, step, box, hardware or a part name such as cam bolt) and answers with just that, so on a long call the agent looks a detail up again instead of giving it from memory (the full guide drops out of view and the agent made letters and counts up); the prompt never lets it give a part, letter or count from memory, goes through a delivery check box by box, says counts as one number (अड़सठ for 68) and no longer has the cam bolts, letter A example; book_installation and register_service_request lose new_request and answer updated: a request of the same kind as one open on the order is added to that one (a reschedule moves it), and a new one is registered only when none of that kind is open. Version 26 (committed 2026-11-11) is version 23 with the context and token fixes: every tool description and input shortened (about 41,900 to 23,600 characters the model reads), because with token_based_truncation a long tool answer pushed the customer's words out and the agent replied with its greeting, and long calls lost the name and the order; the prompt keeps everything learned in the call (name, order, numbers, address, slot) and never asks for it again, answers product questions from get_product_guide, never invents counts, and never repeats the opening line; place_order no longer requires customer_name; find_order shows customer_name; temperature 0.5. Version 25 is version 24 (the same as 23) frozen; version 24 was committed from the dashboard and the phone deployment points at it. Version 23 (committed 2026-11-11) is version 22 with the order search and request details change, and needs the server of the same change deployed first: find_order without an order reference finds the orders on the number on every customer record the number is on (one is answered in full, several are named to choose from), narrowed by customer_name (in English letters, with customer_name_local in Hindi script, on find_order, find_customer and check_request_status), and finds them by customer_name with postal_code for a caller whose number is not on the order (named only, until a number confirms one); check_request_status tells what each request noted (the issue, the part and quantity, the order and product, the slot asked for) and gives the latest requests when none is open; after an invoice upload, find_order gets the WhatsApp number as order_phone. Version 22 (committed 2026-11-11) is version 21 with the caller number fix, and needs the server of the same change deployed first: find_customer, find_order, get_details_on_file, check_request_status and get_service_history are called with phone left empty for the number of this call, which the server takes from caller_phone (customer_phone); find_customer, check_request_status and get_service_history send caller_phone for the first time; a phone the model passes no longer confirms an order (only caller_phone and order_phone do); and the prompt has the agent never write, guess or say the digits of the number of this call. Version 21 (committed 2026-11-11) is version 20 with automatic language detection on for Hindi and English. Earlier: Draft 19 (2026-10-30, not committed) has every tool below as written here and the prompt in agent-prompt.md: book_installation, register_service_request, request_human_callback, place_order and save_customer_details take use_calling_number (the server puts the number of the call, from caller_phone, on the record, so the model never types the caller's digits) and contact_number_ending (the last four digits the caller confirmed; the server saves nothing on any other number and answers with the number to say back), and send_invoice_upload_link takes use_calling_number; check_invoice_upload (new) tells the agent, once the caller says the invoice is uploaded, which order the upload found or added, so the request goes on in the same call; identify_caller times out after 3 seconds (was 6) and the server answers it within CALL_START_BUDGET_MS; the default opening_line is the Hindi welcome; the silence nudges wait 10, 15, 20 and 15 seconds (a minute before the call ends). Version 18 (committed 2026-10-30) is the same without those. Version 18 and draft 19: find_order gives an order's details only once a number given in the call is the mobile number the order was placed with (number_confirmed), asks for that number otherwise (order_phone), and saves it to the agent variable order_phone; get_details_on_file, get_installation_address and the three request tools send order_phone and caller_phone (from customer_phone), and the server registers installation, damage and replacement requests only for a confirmed order. The invoice upload takes only invoices sold by Tiffany Designs Private Limited and adds the order from the invoice when none matches. Version 17 added order_number to the request tools; versions 14 to 16 had earlier copies of them. identify_caller runs at call start (lifecycle on_start) and saves customer_phone, customer_name, opening_line and caller_details. The live phone deployment answers with the version it names.",
   "current_base_url": "https://tiffany-designs-customer-service-1.onrender.com/",
   "base_url_note": "The server is deployed on Render. Every tool calls current_base_url + path with POST and a JSON body; change all of them together if the server moves.",
   "auth_header": "x-agent-secret (AGENT_TOOL_SECRET in .env and on Render)",
@@ -15,7 +15,7 @@
   "tools": [
     {
       "name": "identify_caller",
-      "id": "d4ce3111-83a7-4e4b-bad6-bf6f9a1e4f69",
+      "id": "762a669f-ad81-4c6f-95a5-72ab7aeeb981",
       "path": "/api/agent/call-start",
       "modules": [
         1,
@@ -80,7 +80,7 @@
     },
     {
       "name": "find_customer",
-      "id": "9a703cbf-7ced-4b50-ad29-89f81970a5c3",
+      "id": "6178fa2a-13cc-4789-b3c2-d04ce6a925a3",
       "path": "/api/agent/customer-lookup",
       "modules": [
         3
@@ -157,7 +157,7 @@
     },
     {
       "name": "find_order",
-      "id": "1af788e3-92a4-4cde-a890-282a0d35572e",
+      "id": "3dd24c2d-2499-402f-8bd0-5dd209781c5d",
       "path": "/api/agent/order-lookup",
       "modules": [
         4,
@@ -265,7 +265,7 @@
     },
     {
       "name": "get_details_on_file",
-      "id": "e657d556-10e4-4e30-886a-397656327e36",
+      "id": "a24d6251-5c6e-4746-878e-9e26a64647de",
       "path": "/api/agent/details-on-file",
       "modules": [
         5,
@@ -340,7 +340,7 @@
     },
     {
       "name": "get_installation_address",
-      "id": "36d7df41-89f4-452c-b5e5-b582c211b8f6",
+      "id": "1a90befc-0c39-4551-8dda-b2950a3b3894",
       "path": "/api/agent/installation-address",
       "modules": [
         6,
@@ -407,7 +407,7 @@
     },
     {
       "name": "send_invoice_upload_link",
-      "id": "1e1e9f3b-0c07-4f28-9aad-da4974b18937",
+      "id": "091af2f2-29bb-48cb-89ed-8178a5e26498",
       "path": "/api/agent/invoice-upload-link",
       "modules": [
         4,
@@ -461,7 +461,7 @@
     },
     {
       "name": "check_invoice_upload",
-      "id": "6cc65c80-332d-40cd-9e89-0e818101dc42",
+      "id": "da187b30-5bb1-4965-b6e8-a0c2aa67faf6",
       "path": "/api/agent/invoice-upload-status",
       "modules": [
         4,
@@ -513,7 +513,7 @@
     },
     {
       "name": "get_product_guide",
-      "id": "8c032ef2-e72f-4ad1-9550-c12b1a9a48a4",
+      "id": "283ed9bb-6add-4305-a066-ad6d23a4e5d1",
       "path": "/api/agent/product-guide",
       "modules": [
         7
@@ -583,7 +583,7 @@
     },
     {
       "name": "find_parts",
-      "id": "c4279d5e-c6c9-4966-be3b-1297d81b9a3d",
+      "id": "a92aaa5a-d3b6-4190-94ad-32a4937b3946",
       "path": "/api/agent/part-lookup",
       "modules": [
         7
@@ -619,7 +619,7 @@
     },
     {
       "name": "resolve_date",
-      "id": "993597a1-9b3b-467b-a93e-d537d64e3656",
+      "id": "b9c215d7-517f-4f08-9a80-8fc50064c2b1",
       "path": "/api/agent/resolve-date",
       "modules": [
         6
@@ -660,7 +660,7 @@
     },
     {
       "name": "book_installation",
-      "id": "a9c4926f-3681-40d0-930d-670267b1cc81",
+      "id": "5d91182f-ae39-4569-850c-b768f5d636a9",
       "path": "/api/agent/installation",
       "modules": [
         6,
@@ -834,7 +834,7 @@
     },
     {
       "name": "register_service_request",
-      "id": "1ea8e289-635d-4dd7-8713-0a8fce08415f",
+      "id": "a24d4c4e-6da1-4783-a2b4-0406ba52f387",
       "path": "/api/agent/cases",
       "modules": [
         5,
@@ -1021,7 +1021,7 @@
     },
     {
       "name": "request_human_callback",
-      "id": "944f46a5-7d21-4f79-a218-18ada70a3fe6",
+      "id": "02ffaa5f-cd60-4957-9fcf-9e6a7060bd39",
       "path": "/api/agent/escalate",
       "modules": [
         10
@@ -1131,7 +1131,7 @@
     },
     {
       "name": "check_request_status",
-      "id": "f92a8399-fa7e-4608-8db9-ba6430df79ce",
+      "id": "ef302de0-b4fc-40f0-ae2e-f4c56712d788",
       "path": "/api/agent/case-status",
       "modules": [
         11,
@@ -1198,7 +1198,7 @@
     },
     {
       "name": "get_service_history",
-      "id": "00c7f5c8-dbf5-4936-b319-349abbe35f7b",
+      "id": "252d5b9b-03d3-4983-aa66-05562b7e3fe1",
       "path": "/api/agent/history",
       "modules": [
         14
@@ -1235,7 +1235,7 @@
     },
     {
       "name": "check_service_hours",
-      "id": "d6bfffd9-f24a-4936-8641-5bc9bc75a7a4",
+      "id": "35e207e6-024b-4be5-8680-23a5e69dba75",
       "path": "/api/agent/service-hours",
       "modules": [
         2,
@@ -1262,7 +1262,7 @@
     },
     {
       "name": "check_number",
-      "id": "d1afc864-ca0e-4b80-99f9-a2dbb50dbd8a",
+      "id": "e7c75337-5895-4ca8-9ae6-7549a6fb45c6",
       "path": "/api/agent/check-number",
       "modules": [
         3,
@@ -1306,7 +1306,7 @@
     },
     {
       "name": "check_service_area",
-      "id": "76b3f7cc-3da1-4f89-a406-5fb7f53705f3",
+      "id": "bad88a7f-c205-4d26-84a0-edaa967f6c06",
       "path": "/api/agent/service-area",
       "modules": [
         9
@@ -1343,7 +1343,7 @@
     },
     {
       "name": "find_products",
-      "id": "2d92a3c1-b328-412d-8769-89d5fd81097f",
+      "id": "89b0297b-92de-4bbd-97f6-53e29bc2dcc4",
       "path": "/api/agent/products",
       "modules": [
         "phone orders"
@@ -1373,7 +1373,7 @@
     },
     {
       "name": "place_order",
-      "id": "21ab1ab3-3f56-45b1-8738-00e93057931a",
+      "id": "dab3376b-8933-43c4-b96d-cb11ea2cd88a",
       "path": "/api/agent/orders",
       "modules": [
         "phone orders"
@@ -1470,7 +1470,7 @@
     },
     {
       "name": "save_customer_details",
-      "id": "6227ae65-c300-4d93-85ad-9f61b4eb2ac1",
+      "id": "77e13831-8bed-45ec-a425-99ade4ed6e37",
       "path": "/api/agent/customer",
       "modules": [
         3
@@ -1560,6 +1560,6 @@
       "timeout_seconds": 15
     }
   ],
-  "ids_note": "Each version holds its own copy of the tools; id is the copy in draft 30. Committing a draft keeps its ids for that version and opens a new draft with new ones; read them with agents get include tools before editing.",
+  "ids_note": "Each version holds its own copy of the tools; id is the copy in draft 32. Committing a draft keeps its ids for that version and opens a new draft with new ones; read them with agents get include tools before editing.",
   "agent_variables_note": "order_phone (string, empty at call start): the number that confirmed an order in find_order, saved from its answer and sent by the order tools as order_phone. confirmed_order (string, empty at call start; created in draft 30): the order find_order confirmed, saved from its answer and shown in the prompt. find_customer also saves caller_details, and customer_name while it is empty (sent to it as caller_name), when it looks up the number of this call. caller_phone is not a variable: the tools send customer_phone under that name."
 }

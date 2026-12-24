@@ -64,14 +64,14 @@ function fakeOrders(list, sarvam, { called = [], open = [], fromInvoice = [] } =
   };
 }
 
-function setup(list, { called, open, fromInvoice, serviceOpen = true, serviceHoursOnly = false, maxPerRun = 20, canStartCalls = true, jobs = [] } = {}) {
+function setup(list, { called, open, fromInvoice, serviceOpen = true, serviceHoursOnly = false, maxPerRun = 20, ordersPerCall, canStartCalls = true, jobs = [] } = {}) {
   const sarvam = createFakeSarvam({ canStartCalls });
   const orders = fakeOrders(list, sarvam, { called, open, fromInvoice });
   const store = createMemoryJobStore();
   for (const job of jobs) store.create(job);
   const scheduler = createScheduler({ store, handlers: {}, now: () => NOW, logger: quiet });
   const crm = { getServiceHours: async () => ({ open: serviceOpen, opensAt: serviceOpen ? null : new Date('2026-10-23T03:30:00Z') }) };
-  const config = testConfig({ deliveryCalls: { maxPerRun, serviceHoursOnly } });
+  const config = testConfig({ deliveryCalls: { maxPerRun, serviceHoursOnly, ...(ordersPerCall ? { ordersPerCall } : {}) } });
   const deliveryCalls = createDeliveryCalls({ orders, crm, sarvam, scheduler, config, now: () => NOW, logger: quiet });
   return { orders, sarvam, deliveryCalls };
 }
@@ -89,7 +89,7 @@ test('an order delivered today is called once, without waiting, and marked as ca
   const result = await deliveryCalls.run();
 
   assert.equal(orders.date, '2026-10-22', 'only orders delivered today are fetched');
-  assert.deepEqual(result.placed, [{ order: 'TD-ORD-1001', attemptId: 'attempt-1' }]);
+  assert.deepEqual(result.placed, [{ orders: ['TD-ORD-1001'], attemptId: 'attempt-1' }]);
   assert.deepEqual(result.failed, []);
   const [call] = sarvam.started;
   assert.equal(call.phone, '+919876543210');
@@ -143,11 +143,11 @@ test('orders that break a rule are skipped with the reason', async () => {
     followup_scheduled: ['TD-ORD-7'],
     added_from_invoice: ['TD-ORD-9'],
   });
-  assert.deepEqual(result.placed.map((p) => p.order), ['TD-ORD-2', 'TD-ORD-8'], 'an order marked Delivered a minute ago is called too');
+  assert.deepEqual(result.placed.map((p) => p.orders), [['TD-ORD-2'], ['TD-ORD-8']], 'an order marked Delivered a minute ago is called too');
   assert.equal(sarvam.started.length, 2);
 });
 
-test('a run places all its calls at once, one to each number; a second order of the same customer is called next run', async () => {
+test('a run places all its calls at once, one to each number; by default a second order of the same customer is called next run', async () => {
   const { orders, sarvam, deliveryCalls } = setup([ownCustomer('1'), ownCustomer('2'), ownCustomer('3'), order('4'), order('5')]);
   const start = sarvam.startCall.bind(sarvam);
   let inFlight = 0;
@@ -162,21 +162,91 @@ test('a run places all its calls at once, one to each number; a second order of 
 
   const first = await deliveryCalls.run();
   assert.equal(most, 4, 'every call is requested before the first one is answered');
-  assert.deepEqual(first.placed.map((p) => p.order), ['TD-ORD-1', 'TD-ORD-2', 'TD-ORD-3', 'TD-ORD-4']);
+  assert.deepEqual(first.placed.map((p) => p.orders), [['TD-ORD-1'], ['TD-ORD-2'], ['TD-ORD-3'], ['TD-ORD-4']]);
   assert.deepEqual(first.deferred, ['TD-ORD-5'], 'orders 4 and 5 go to the same mobile');
   assert.deepEqual(orders.markers.map((m) => m.orderId).sort(), ['1', '2', '3', '4']);
+  assert.ok(sarvam.started.every((call) => !('more_orders' in call.variables)), 'a call about one order has no more_orders');
 
   const second = await deliveryCalls.run();
-  assert.deepEqual(second.placed.map((p) => p.order), ['TD-ORD-5']);
+  assert.deepEqual(second.placed.map((p) => p.orders), [['TD-ORD-5']]);
   assert.deepEqual(second.deferred, []);
   assert.equal(sarvam.started.length, 5);
+});
+
+test('with DELIVERY_CALLS_ORDERS_PER_CALL above 1, one call covers a customer\'s orders delivered today', async () => {
+  // Orders 4 to 7 are Aarav Sharma's, all on the same mobile.
+  const { orders, sarvam, deliveryCalls } = setup(
+    [ownCustomer('1'), order('4'), order('5', { deliveryDate: '2026-10-21' }), order('6'), order('7')],
+    { ordersPerCall: 3 },
+  );
+  const first = await deliveryCalls.run();
+  assert.deepEqual(first.placed, [
+    { orders: ['TD-ORD-1'], attemptId: 'attempt-1' },
+    { orders: ['TD-ORD-4', 'TD-ORD-5', 'TD-ORD-6'], attemptId: 'attempt-2' },
+  ]);
+  assert.deepEqual(first.deferred, ['TD-ORD-7'], 'a call covers at most DELIVERY_CALLS_ORDERS_PER_CALL orders');
+  assert.equal(sarvam.started.length, 2, 'one call to each number');
+
+  const { variables, webhook } = sarvam.started[1];
+  assert.equal(variables.order_number, 'TD-ORD-4', 'the oldest order is the call\'s order');
+  assert.equal(variables.delivery_date, 'Thursday, 22 October');
+  assert.equal(
+    variables.more_orders,
+    ', and also order TD-ORD-5, the Demo Study Table, Demo Study Chair, delivered on Wednesday, 21 October, '
+      + 'and order TD-ORD-6, the Demo Study Table, Demo Study Chair, delivered on Thursday, 22 October',
+    'it follows the first order\'s delivery date in the line the agent says',
+  );
+  assert.equal(webhook.metadata.identifier, 'order:4', 'the call log lands on the call\'s order');
+  assert.ok(!('more_orders' in sarvam.started[0].variables));
+  assert.deepEqual(
+    orders.markers.map((m) => [m.orderId, m.attemptId]),
+    [['1', 'attempt-1'], ['4', 'attempt-2'], ['5', 'attempt-2'], ['6', 'attempt-2']],
+    'every order of the call is marked as called, with the call\'s id',
+  );
+
+  const second = await deliveryCalls.run();
+  assert.deepEqual(second.placed, [{ orders: ['TD-ORD-7'], attemptId: 'attempt-3' }]);
+  assert.ok(!('more_orders' in sarvam.started[2].variables));
+});
+
+test('orders of someone else on the same number wait for a later run', async () => {
+  const otherPerson = { id: '003Z', name: 'Priya Sharma', mobile: '98765 43210', phone: null };
+  const sameName = { id: '003Y', name: 'aarav  sharma', mobile: '+91 98765 43210', phone: null };
+  const { orders, sarvam, deliveryCalls } = setup(
+    [order('4'), order('5', { customer: otherPerson }), order('6', { customer: sameName })],
+    { ordersPerCall: 3 },
+  );
+  const first = await deliveryCalls.run();
+  assert.deepEqual(first.placed.map((p) => p.orders), [['TD-ORD-4', 'TD-ORD-6']], 'the call asks for Aarav Sharma, whose name is also on order 6');
+  assert.deepEqual(first.deferred, ['TD-ORD-5']);
+  assert.deepEqual(orders.markers.map((m) => m.contactId), ['003A', '003Y'], 'each marker names its own order\'s contact');
+
+  const second = await deliveryCalls.run();
+  assert.deepEqual(second.placed.map((p) => p.orders), [['TD-ORD-5']]);
+  assert.equal(sarvam.started[1].variables.customer_name, 'Priya Sharma');
+});
+
+test('a call Sarvam refuses leaves all its orders for the next run; one with no answer marks them all', async () => {
+  const refused = setup([order('4'), order('5')], { ordersPerCall: 3 });
+  refused.sarvam.failNext = 1;
+  const first = await refused.deliveryCalls.run();
+  assert.deepEqual(first.failed, [{ orders: ['TD-ORD-4', 'TD-ORD-5'], error: 'Sarvam unavailable' }]);
+  assert.deepEqual(refused.orders.markers, []);
+  const retry = await refused.deliveryCalls.run();
+  assert.deepEqual(retry.placed.map((p) => p.orders), [['TD-ORD-4', 'TD-ORD-5']]);
+
+  const lost = setup([order('4'), order('5')], { ordersPerCall: 3 });
+  lost.sarvam.startCall = async () => { throw new TypeError('fetch failed'); };
+  await lost.deliveryCalls.run();
+  assert.deepEqual(lost.orders.markers.map((m) => [m.orderId, m.attemptId]), [['4', null], ['5', null]], 'the call may have gone out');
+  assert.deepEqual((await lost.deliveryCalls.run()).skipped, { already_called: ['TD-ORD-4', 'TD-ORD-5'] });
 });
 
 test('calls go out outside service hours too, unless DELIVERY_CALLS_SERVICE_HOURS_ONLY is set', async () => {
   const anyTime = setup([order('1001')], { serviceOpen: false });
   const result = await anyTime.deliveryCalls.run();
   assert.equal(result.serviceOpen, false);
-  assert.deepEqual(result.placed.map((p) => p.order), ['TD-ORD-1001']);
+  assert.deepEqual(result.placed.map((p) => p.orders), [['TD-ORD-1001']]);
 
   const hoursOnly = setup([order('1001')], { serviceOpen: false, serviceHoursOnly: true });
   const held = await hoursOnly.deliveryCalls.run();
@@ -189,10 +259,10 @@ test('calls go out outside service hours too, unless DELIVERY_CALLS_SERVICE_HOUR
 test('a run places at most the configured number of calls and leaves the rest for the next run', async () => {
   const { sarvam, deliveryCalls } = setup([ownCustomer('1'), ownCustomer('2'), ownCustomer('3')], { maxPerRun: 2 });
   const first = await deliveryCalls.run();
-  assert.deepEqual(first.placed.map((p) => p.order), ['TD-ORD-1', 'TD-ORD-2']);
+  assert.deepEqual(first.placed.map((p) => p.orders), [['TD-ORD-1'], ['TD-ORD-2']]);
   assert.deepEqual(first.deferred, ['TD-ORD-3']);
   const second = await deliveryCalls.run();
-  assert.deepEqual(second.placed.map((p) => p.order), ['TD-ORD-3']);
+  assert.deepEqual(second.placed.map((p) => p.orders), [['TD-ORD-3']]);
   assert.equal(sarvam.started.length, 3);
 });
 
@@ -200,10 +270,10 @@ test('a call Sarvam refuses is not marked and is tried again; one with no answer
   const refused = setup([order('1001')]);
   refused.sarvam.failNext = 1;
   const first = await refused.deliveryCalls.run();
-  assert.deepEqual(first.failed, [{ order: 'TD-ORD-1001', error: 'Sarvam unavailable' }]);
+  assert.deepEqual(first.failed, [{ orders: ['TD-ORD-1001'], error: 'Sarvam unavailable' }]);
   assert.deepEqual(refused.orders.markers, []);
   const retry = await refused.deliveryCalls.run();
-  assert.deepEqual(retry.placed.map((p) => p.order), ['TD-ORD-1001']);
+  assert.deepEqual(retry.placed.map((p) => p.orders), [['TD-ORD-1001']]);
 
   const lost = setup([order('1002')]);
   lost.sarvam.startCall = async () => { throw new TypeError('fetch failed'); };
@@ -217,7 +287,7 @@ test('when the marker cannot be saved after a call, the call still counts and is
   const { orders, sarvam, deliveryCalls } = setup([order('1001')]);
   orders.failMark = 1;
   const result = await deliveryCalls.run();
-  assert.deepEqual(result.placed, [{ order: 'TD-ORD-1001', attemptId: 'attempt-1', markerError: 'Salesforce request failed (503)' }]);
+  assert.deepEqual(result.placed, [{ orders: ['TD-ORD-1001'], attemptId: 'attempt-1', markerError: 'Salesforce request failed (503)' }]);
   assert.deepEqual(orders.markers, []);
   const again = await deliveryCalls.run();
   assert.deepEqual(again.skipped, { already_called: ['TD-ORD-1001'] });
@@ -225,9 +295,12 @@ test('when the marker cannot be saved after a call, the call still counts and is
 });
 
 test('a dry run lists who would be called and calls nobody, even outside service hours', async () => {
-  const { orders, sarvam, deliveryCalls } = setup([order('1'), order('2', { customer: null })], { serviceOpen: false });
+  const { orders, sarvam, deliveryCalls } = setup(
+    [order('1'), order('2', { customer: null }), order('3'), ownCustomer('4')],
+    { serviceOpen: false, ordersPerCall: 3 },
+  );
   const result = await deliveryCalls.run({ dryRun: true });
-  assert.deepEqual(result.wouldCall, ['TD-ORD-1']);
+  assert.deepEqual(result.wouldCall, [['TD-ORD-1', 'TD-ORD-3'], ['TD-ORD-4']], 'each call with the orders it covers');
   assert.deepEqual(result.skipped, { no_phone: ['TD-ORD-2'] });
   assert.equal(result.serviceOpen, false);
   assert.equal(sarvam.started.length, 0);
@@ -237,7 +310,7 @@ test('a dry run lists who would be called and calls nobody, even outside service
 test('without instant call settings a real run is refused with a 503; a dry run still works', async () => {
   const { deliveryCalls } = setup([order('1')], { canStartCalls: false });
   await assert.rejects(deliveryCalls.run(), (err) => err.status === 503 && /SARVAM_AGENT_PHONE/.test(err.message));
-  assert.deepEqual((await deliveryCalls.run({ dryRun: true })).wouldCall, ['TD-ORD-1']);
+  assert.deepEqual((await deliveryCalls.run({ dryRun: true })).wouldCall, [['TD-ORD-1']]);
 });
 
 test('/cron/run is open to anyone, at most once a second', async (t) => {
