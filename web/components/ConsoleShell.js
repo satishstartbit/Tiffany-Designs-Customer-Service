@@ -26,15 +26,15 @@ const NAV = [
     label: 'Service',
     items: [
       { href: '/cases', label: 'Cases', icon: LifeBuoy },
-      { href: '/requests', label: 'Requests', icon: ListTodo },
-      { href: '/field-service', label: 'Visits & Shipments', icon: Truck },
+      // { href: '/requests', label: 'Requests', icon: ListTodo },
+      // { href: '/field-service', label: 'Visits & Shipments', icon: Truck },
       { href: '/activity', label: 'Calls & Emails', icon: Activity },
     ],
   },
-  {
-    label: 'Voice',
-    items: [{ href: '/voice-agent', label: 'AI Voice Agent', icon: Mic }],
-  },
+  // {
+  //   label: 'Voice',
+  //   items: [{ href: '/voice-agent', label: 'AI Voice Agent', icon: Mic }],
+  // },
 ];
 
 const isCurrent = (pathname, href) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
