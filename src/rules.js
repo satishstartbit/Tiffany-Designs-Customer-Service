@@ -191,6 +191,32 @@ function namesMatch(spoken, recorded) {
   return said.length >= 2 && said.every((w) => known.some((k) => sameWord(w, k)));
 }
 
+// The script a name word is written in: English letters, Hindi script, or another.
+function wordScript(word) {
+  if (/^\p{Script=Latin}/u.test(word)) return 'latin';
+  if (/^\p{Script=Devanagari}/u.test(word)) return 'devanagari';
+  return 'other';
+}
+
+// How a name a caller gave fits a record's name, to pick the caller's customer among those on one number (not to
+// confirm who someone is: namesMatch does that). 'match' when a word of it is a word of the record's, so a first name
+// alone ("सतीश" for सतीश चौधरी) is enough; 'other' when its words are in the record's script and none is on it; and
+// 'unknown' when they cannot be compared: the record in Hindi script and the name in English letters, or the reverse.
+function nameFit(spoken, recorded) {
+  const said = personNameWords(spoken).map((w) => w.toLowerCase());
+  const known = personNameWords(recorded).map((w) => w.toLowerCase());
+  if (!said.length || !known.length) return 'unknown';
+  if (sharedNameWords(spoken, recorded)) return 'match';
+  const scripts = new Set(known.map(wordScript));
+  return said.some((w) => scripts.has(wordScript(w))) ? 'other' : 'unknown';
+}
+
+// How many words of a name a caller gave are on a record's name, so "Ravi Iyer" picks Ravi Iyer over Meera Iyer.
+function sharedNameWords(spoken, recorded) {
+  const known = personNameWords(recorded).map((w) => w.toLowerCase());
+  return personNameWords(spoken).filter((w) => known.some((k) => sameWord(w.toLowerCase(), k))).length;
+}
+
 // Order ids and invoice numbers as callers say them: "1 0 0 9" read digit by digit is 1009.
 function joinDigits(value) {
   return String(value ?? '').trim().replace(/(\d)\s+(?=\d)/g, '$1');
@@ -222,5 +248,5 @@ function sameReference(said, stored) {
 
 module.exports = {
   ISSUE_TYPES, digitsSaid, pinCodeSaid, normalizePhone, lastTenDigits, phoneEnding, numberToConfirm, normalizeIssueType, nameWords, personNameWords,
-  searchNameWords, fullName, hasName, namesMatch, joinDigits, trailingNumber, sameReference,
+  searchNameWords, fullName, hasName, namesMatch, nameFit, sharedNameWords, joinDigits, trailingNumber, sameReference,
 };

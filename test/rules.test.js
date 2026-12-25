@@ -1,8 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  digitsSaid, pinCodeSaid, normalizePhone, lastTenDigits, phoneEnding, numberToConfirm, fullName, normalizeIssueType, namesMatch,
+  digitsSaid, pinCodeSaid, normalizePhone, lastTenDigits, phoneEnding, numberToConfirm, fullName, normalizeIssueType, namesMatch, nameFit,
 } = require('../src/rules');
+
+test('a name picks a record by any word of it, and is someone else only when it can be compared and shares none', () => {
+  assert.equal(nameFit('सतीश', 'सतीश चौधरी'), 'match', 'first name alone');
+  assert.equal(nameFit('सतीश जी', 'सतीश चौधरी'), 'match', 'with a title');
+  assert.equal(nameFit('Ravi', 'Ravi Iyer'), 'match');
+  assert.equal(nameFit('Arav Sharma', 'Aarav Sharma'), 'match', 'one letter off');
+  assert.equal(nameFit('Satish Choudhary', 'सतीश चौधरी'), 'unknown', 'English letters for a name in Hindi script');
+  assert.equal(nameFit('सतीश', 'Satish Choudhary'), 'unknown', 'and the reverse');
+  assert.equal(nameFit('Kabir Khan', 'Ravi Iyer'), 'other');
+  assert.equal(nameFit('कबीर खान', 'सतीश चौधरी'), 'other');
+  assert.equal(nameFit('', 'Ravi Iyer'), 'unknown');
+  assert.equal(nameFit('Ravi', 'Unknown Customer'), 'unknown', 'a record without a name');
+});
 
 test('a number is read as it was said: in groups, in an Indian script, as words, with double and triple', () => {
   assert.equal(digitsSaid('30 20 20।'), '302020');

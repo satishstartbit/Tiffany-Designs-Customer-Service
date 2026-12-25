@@ -728,8 +728,38 @@ test.describe('agent tools used during a call', () => {
     assert.equal(stranger.found, false);
     assert.match(stranger.message, /^The orders on this number are under another name\./);
 
+    const firstName = await lookup({ caller_phone: '9820011111', customer_name: 'Ravi' });
+    assert.equal(firstName.order_id, 'TD-ORD-1400', 'a first name alone picks its customer');
+
     const shortRef = await lookup({ order_number: '1400', caller_phone: '9820011111' });
     assert.equal(shortRef.order_id, 'TD-ORD-1400', 'a reference on the second record is confirmed by the number too');
+  });
+
+  test('a name in another script than the record, or only the first name, does not hide the orders on a number', async (t) => {
+    const s = await startTestServer();
+    t.after(s.close);
+    const lookup = (body) => s.call('POST', '/api/agent/order-lookup', { body, headers: s.agent }).then((r) => r.body);
+    // A customer saved in Hindi script, as the org saves callers who gave their name in Hindi.
+    s.crm.contacts.push({ id: '003H', name: 'सतीश चौधरी', firstName: 'सतीश', accountId: '001H', mobile: '+919830022222', phone: null, postalCode: '302021' });
+    s.crm.orders.push({ id: '801H', orderNumber: '00000225', erpOrderId: null, invoiceNumber: null, orderSource: 'Phone', deliveryStatus: 'Delivered', deliveryDate: '2026-12-24', accountId: '001H', accountName: 'सतीश चौधरी', contactId: '003H', street: '41 B Pratap Nagar', city: 'Jaipur', postalCode: '302021', productSummary: 'Demo Kitchen Island' });
+    const caller = '+919830022222';
+
+    for (const [said, why] of [
+      [{}, 'no name'],
+      [{ customer_name: 'सतीश' }, 'the first name in Hindi script'],
+      [{ customer_name: 'Satish Choudhary' }, 'the full name in English letters'],
+      [{ customer_name: 'Tejaswi' }, 'a name misheard in English letters'],
+      [{ customer_name: 'Satish Choudhary', customer_name_local: 'सतीश चौधरी' }, 'the name in both scripts'],
+    ]) {
+      const answer = await lookup({ phone: '', caller_phone: caller, ...said });
+      assert.equal(answer.found, true, why);
+      assert.equal(answer.order_number, '00000225', why);
+      assert.equal(answer.number_confirmed, true, why);
+    }
+
+    const stranger = await lookup({ phone: '', caller_phone: caller, customer_name: 'Kabir Khan', customer_name_local: 'कबीर खान' });
+    assert.equal(stranger.found, false, 'a name in the record\'s script that is not on it still means someone else');
+    assert.match(stranger.message, /^The orders on this number are under another name\./);
   });
 
   test('by full name and PIN code the orders are named, and nothing more is given until a number confirms one', async (t) => {

@@ -1,6 +1,6 @@
 const express = require('express');
 const {
-  digitsSaid, pinCodeSaid, normalizePhone, normalizeIssueType, namesMatch, lastTenDigits, phoneEnding, numberToConfirm, sameReference,
+  digitsSaid, pinCodeSaid, normalizePhone, normalizeIssueType, namesMatch, nameFit, sharedNameWords, lastTenDigits, phoneEnding, numberToConfirm, sameReference,
 } = require('../rules');
 const { formatDate, formatDateTime, formatClock, describeWeek, spokenCaseNumber, shortName } = require('../speech');
 const { resolveDate, todayInIst, MAX_DAYS_AHEAD } = require('../dates');
@@ -147,6 +147,14 @@ function namesOf(body) {
   return [...new Set([body.customer_name, body.customer_name_local].map((n) => String(n || '').trim()).filter(Boolean))];
 }
 const anyNameMatches = (names, recorded) => names.some((n) => namesMatch(n, recorded));
+
+// How the names a caller gave (customer_name and customer_name_local) fit a record's name (nameFit): a match in either
+// script is a match, and a name in the record's script that is not on it makes it someone else's.
+function namesFit(names, recorded) {
+  const fits = names.map((n) => nameFit(n, recorded));
+  if (fits.includes('match')) return 'match';
+  return fits.includes('other') ? 'other' : 'unknown';
+}
 
 const capitalized = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 // A yes or no the agent sends: true as JSON, or as text in any case (the voice platform can send "True").
@@ -691,10 +699,19 @@ module.exports = function agentToolsRouter({
     // Without a reference: every order on the number, on every customer record the number is on, narrowed to the
     // customer the name belongs to when the caller gave one. The number is on each of these orders' records, so it
     // confirms them all: one order is answered in full, several are named for the caller to choose from.
+    // The name only picks among the records, since without one the number gives them all. A first name alone picks its
+    // record, and a name that cannot be compared with one (English letters for a name saved in Hindi script, or the
+    // reverse) leaves it in. Only a name plainly not on any of them, in their script, means the orders are someone
+    // else's: on a live call the full name, said in English, hid a caller's own orders saved under his Hindi name.
     let nameElsewhere = false;
     if (phone) {
       const contacts = await crm.findContactsByPhone(phone);
-      const named = names.length ? contacts.filter((c) => anyNameMatches(names, c.name)) : contacts;
+      const fits = contacts.map((c) => (names.length ? namesFit(names, c.name) : 'match'));
+      // Of the records the name fits, those it shares the most words with ("Ravi Iyer" is not Meera Iyer).
+      const shared = contacts.map((c) => Math.max(0, ...names.map((n) => sharedNameWords(n, c.name))));
+      const best = Math.max(0, ...shared.filter((n, i) => fits[i] === 'match'));
+      const matched = contacts.filter((c, i) => fits[i] === 'match' && (!names.length || shared[i] === best));
+      const named = matched.length ? matched : contacts.filter((c, i) => fits[i] === 'unknown');
       nameElsewhere = Boolean(customerName) && contacts.length > 0 && !named.length;
       const accounts = [...new Set(named.map((c) => c.accountId).filter(Boolean))];
       const orders = accounts.length ? await crm.findRecentOrdersForAccounts(accounts, MAX_ORDERS_LISTED) : [];
