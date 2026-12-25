@@ -158,7 +158,7 @@ test('get_details_on_file gives only what is needed to confirm: the last four di
   assert.equal(order.found, true);
   assert.equal(order.source, 'order');
   assert.equal(order.mobile_ending, '1111');
-  assert.equal(order.message, 'On file: the mobile number ending 1 1 1 1, and the delivery address in Jaipur, PIN code 3 0 2 0 1 2. Ask the customer whether to use these for the request.');
+  assert.equal(order.message, 'On file: the mobile number ending 1 1 1 1, and the delivery address in Jaipur, PIN code 3 0 2 0 1 2. Use these unless the customer gives others, and confirm them in the one read-back before registering, not separately.');
   assert.doesNotMatch(JSON.stringify(order), /98200/, 'the full mobile number is never sent to the agent');
 
   const byInvoice = await ask({ invoice_number: 'INV-1111', order_phone: '+919820011111' });
@@ -174,7 +174,7 @@ test('get_details_on_file gives only what is needed to confirm: the last four di
 
   const caller = await ask({ phone: '9876543210' });
   assert.equal(caller.source, 'customer');
-  assert.equal(caller.message, 'On file: the mobile number ending 3 2 1 0, and the address, PIN code 1 1 0 0 0 1. Ask the customer whether to use these for the request.');
+  assert.equal(caller.message, 'On file: the mobile number ending 3 2 1 0, and the address, PIN code 1 1 0 0 0 1. Use these unless the customer gives others, and confirm them in the one read-back before registering, not separately.');
 
   assert.equal((await ask({ order_id: 'TD-ORD-9999' })).found, false);
   assert.equal((await ask({})).found, false);

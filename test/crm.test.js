@@ -427,7 +427,7 @@ test('a caller on another number registers for the order\'s customer, with their
   assert.equal(known.log.creates[0].fields.ContactId, '003A', 'the order\'s customer, not the caller');
   const hindi = fakeSalesforce({ queries: ORG });
   await createCrm({ salesforce: hindi, businessHours: open }).createServiceCase({ ...input, customerName: 'रवि चौधरी' });
-  assert.match(hindi.log.creates[0].fields.Description, /Contact for this request: रवि चौधरी, on/);
+  assert.match(hindi.log.creates[0].fields.Description, /Contact for this request: Ravi Choudhary, on/);
 
   // The customer rings from the number on the order and asks to be reached on another: the caller is the person to ask
   // for, so a first name alone is enough and the caller's full name on record is used (a 10 November call was asked
@@ -739,6 +739,41 @@ test('a new caller gets an account with the billing address and a contact before
   assert.equal(sf.log.creates[2].fields.AccountId, 'Account-1');
   assert.equal(sf.log.creates[2].fields.CustomerAuthorizedById, 'Contact-2');
   assert.doesNotMatch(sf.log.creates[2].fields.Description, /gave the name/);
+});
+
+test('a new caller and order given in Hindi script are saved in English letters', async () => {
+  const sf = orderOrg();
+  const result = await createCrm({ salesforce: sf, businessHours: open, now: lateEvening }).createOrder({
+    ...ORDER_INPUT, customerName: 'सतीश चौधरी', phone: '+919000000001', address: 'मकान नंबर १२, सेक्टर ४५', city: 'गुरुग्राम', state: 'Haryana',
+    postalCode: '122002', notes: 'शाम को कॉल करें',
+  });
+  assert.equal(result.newCustomer, true);
+  assert.deepEqual(sf.log.creates.map((c) => c.sobject), ['Account', 'Contact', 'Order']);
+  const [account, contact, order] = sf.log.creates.map((c) => c.fields);
+  assert.equal(account.Name, 'Satish Choudhary');
+  assert.equal(account.BillingStreet, 'Makan Nambar 12, Sektar 45');
+  assert.equal(account.BillingCity, 'Gurugram');
+  assert.deepEqual([contact.FirstName, contact.LastName], ['Satish', 'Choudhary']);
+  assert.equal(order.ShippingStreet, 'Makan Nambar 12, Sektar 45');
+  assert.equal(order.ShippingCity, 'Gurugram');
+  assert.match(order.Description, /Customer notes: Sham Ko Kol Karen$/);
+  for (const { fields } of sf.log.creates) {
+    assert.doesNotMatch(JSON.stringify(fields), /[\u0900-\u0D7F]/, 'nothing in an Indian script is saved');
+  }
+});
+
+test('saveCustomerDetails saves a new caller in English letters, and the task for a known one too', async () => {
+  const sf = orderOrg();
+  await createCrm({ salesforce: sf, businessHours: open }).saveCustomerDetails({
+    phone: '+919000000001', customerName: 'कमला देवी', address: 'गांधी नगर', city: 'जयपुर', postalCode: '302015',
+  });
+  const [account, contact] = sf.log.creates.map((c) => c.fields);
+  assert.equal(account.Name, 'Kamla Devi');
+  assert.deepEqual([contact.FirstName, contact.LastName, contact.MailingCity], ['Kamla', 'Devi', 'Jaipur']);
+
+  const known = orderOrg({ search: [AARAV] });
+  await createCrm({ salesforce: known, businessHours: open }).saveCustomerDetails({ phone: '+919810000001', address: 'गांधी नगर', city: 'जयपुर' });
+  assert.match(known.log.creates[0].fields.Description, /Address: Gandhi Nagar, Jaipur/);
 });
 
 test('an order for a new caller is not placed without a full name', async () => {

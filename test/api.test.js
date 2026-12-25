@@ -1153,8 +1153,8 @@ test.describe('agent tools used during a call', () => {
     assert.equal(unconfirmed.body.case_number, null);
     assert.equal(unconfirmed.body.message, 'Nothing is saved yet: the customer has not confirmed the mobile number for this request. It would be the number '
       + 'of this call, ending 0 5 5 5. Say that back to the customer and ask whether to use it. When the customer agrees, call this tool again with '
-      + 'the same details and contact_number_ending 0555. When the customer wants another number, ask for the 10 digit number, read it back in two '
-      + 'groups of five digits, and call this tool again with it as phone, use_calling_number set to false and its last four digits as contact_number_ending.');
+      + 'the same details and contact_number_ending 0555. When the customer wants another number, ask for the 10 digit number, check it with '
+      + 'check_number, and call this tool again with it as phone, use_calling_number set to false and its last four digits as contact_number_ending.');
     const wrong = await book({ contact_number_ending: '3210' });
     assert.match(wrong.body.message, /It would be the number of this call, ending 0 5 5 5, not the number ending 3 2 1 0\./);
     assert.equal(s.crm.created.length, 0);

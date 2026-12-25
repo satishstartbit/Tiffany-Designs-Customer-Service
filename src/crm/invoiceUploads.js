@@ -3,6 +3,7 @@ const { formatRupees } = require('./orderItems');
 const { normalizePhone, lastTenDigits, namesMatch, sameReference, fullName } = require('../rules');
 const { todayInIst } = require('../dates');
 const { soldByTiffany } = require('../invoiceReader');
+const { englishRecords } = require('../transliterate');
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -153,6 +154,8 @@ const REFUSALS = {
 // task is then related to the order or request the invoice went to, so the voice agent can carry on with that order
 // while the caller is still on the call (uploadStatus).
 function createInvoiceUploads({ salesforce, crm, linkDays = 7, productCodePrefix = 'TD-', now = () => Date.now(), logger = console }) {
+  // Records are saved in English letters, as in src/crm/crm.js.
+  salesforce = englishRecords(salesforce);
   const today = () => todayInIst(now()).toISOString().slice(0, 10);
 
   // Notes that the voice agent sent the upload page to this number (+91 form), as an open task for the service team

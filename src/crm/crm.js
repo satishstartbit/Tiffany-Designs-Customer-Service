@@ -5,6 +5,7 @@ const {
 const { todayInIst } = require('../dates');
 const { createBusinessHours } = require('./businessHours');
 const { parseItems } = require('./orderItems');
+const { englishRecords } = require('../transliterate');
 
 // Limits on what the voice agent may order in one call; bigger orders go to the sales team.
 const MAX_ORDER_LINES = 10;
@@ -285,6 +286,8 @@ function createCrm({
   customerAccountRecordType = '',
   productCodePrefix = 'TD-',
 }) {
+  // Every record saved from here is in English letters: a name, address or note given in Hindi script is transliterated.
+  salesforce = englishRecords(salesforce);
   let recordTypes = null;
   let customerRecordTypeId;
   let catalogCache = null;

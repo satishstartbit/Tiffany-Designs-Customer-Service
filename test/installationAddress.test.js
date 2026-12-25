@@ -142,7 +142,7 @@ test('get_installation_address gives the delivery address to confirm, then the m
     mobile_ending: '4578',
     message: 'Order TD-ORD-2002 was delivered to the address in Jaipur, Rajasthan, PIN code 3 0 2 0 2 1. '
       + 'Ask the customer whether the installation should be at this address or somewhere else. '
-      + 'After that, ask whether to use the mobile number ending 4 5 7 8.',
+      + 'The mobile number on file ends 4 5 7 8: confirm it in the one read-back before booking, not separately.',
   });
   assert.doesNotMatch(JSON.stringify(res.body), /Pratapnagar|7878454578/, 'the street and the full number stay on the server');
 

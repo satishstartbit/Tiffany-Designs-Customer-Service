@@ -86,13 +86,13 @@ const NUMBER_SOURCES = {
 };
 
 const CALLING_NUMBER_UNKNOWN = 'Nothing is saved yet: the number of this call is not known. Ask the customer for the 10 digit mobile '
-  + 'number, read it back in two groups of five digits, and call this tool again with it as phone, use_calling_number set to false '
+  + 'number, check it with check_number, and call this tool again with it as phone, use_calling_number set to false '
   + 'and its last four digits as contact_number_ending.';
 
 // What a lookup answers when the agent left phone empty for the caller's own number and the call has none (the call
 // start lookup did not answer, or the call carries no number): ask, never guess.
 const NUMBER_OF_CALL_UNKNOWN = 'The number of this call is not known, so do not say or guess any digits of it. Ask the customer to say '
-  + 'the 10 digit mobile number, read it back in two groups of five digits, and once the customer confirms it, call this tool again with it as phone.';
+  + 'the 10 digit mobile number, check it with check_number, and once the customer confirms it, call this tool again with it as phone.';
 
 // The number a lookup is for: the number the customer said in this call (phone), else the number of the call
 // (caller_phone, from customer_phone), so the agent leaves phone empty for the caller's own number and never types it.
@@ -207,7 +207,7 @@ function confirmNumberMessage({ ending, source, confirmed }, what) {
     + `ending ${spokenDigits(ending)}${confirmed ? `, not the number ending ${spokenDigits(confirmed)}` : ''}. Say that back to the `
     + `customer and ask whether to use it. When the customer agrees, call this tool again with the same details and contact_number_ending ${ending}. `
     + (source === 'call' ? '' : 'When the customer wants the number of this call, call it again with use_calling_number set to true. ')
-    + 'When the customer wants another number, ask for the 10 digit number, read it back in two groups of five digits, and call this '
+    + 'When the customer wants another number, ask for the 10 digit number, check it with check_number, and call this '
     + 'tool again with it as phone, use_calling_number set to false and its last four digits as contact_number_ending.';
 }
 
@@ -810,7 +810,7 @@ module.exports = function agentToolsRouter({
     const mobilePart = ending ? `the mobile number ending ${spokenDigits(ending)}` : null;
     const addressPart = hasAddress ? `the ${order ? 'delivery ' : ''}address${placeWords(details)}` : null;
     let message;
-    if (mobilePart && addressPart) message = `On file: ${mobilePart}, and ${addressPart}. Ask the customer whether to use these for the request.`;
+    if (mobilePart && addressPart) message = `On file: ${mobilePart}, and ${addressPart}. Use these unless the customer gives others, and confirm them in the one read-back before registering, not separately.`;
     else if (addressPart) message = `On file: ${addressPart}. No mobile number is on file, so ask for one.`;
     else if (mobilePart) message = `On file: ${mobilePart}. No address is on file, so ask for the house, street and area, the city and the PIN code.`;
     else message = 'No mobile number or address is on file. Ask the customer for both.';
@@ -853,7 +853,7 @@ module.exports = function agentToolsRouter({
       customer: `Order ${name} has no delivery address on record. The customer's address on file is${placeWords(details)}. ${ask}`,
     }[source] || `No address is on record for order ${name}. Ask where the installation should be: the house, street and area, then the city, then the six digit PIN code.`;
     const mobile = ending
-      ? ` After that, ask whether to use the mobile number ending ${spokenDigits(ending)}.`
+      ? ` The mobile number on file ends ${spokenDigits(ending)}: confirm it in the one read-back before booking, not separately.`
       : ' No mobile number is on file, so ask for one after that.';
 
     return res.json({
@@ -879,7 +879,7 @@ module.exports = function agentToolsRouter({
     console.log('invoice-upload-link', body);
     const { phone, unknown } = chosenPhone(body);
     if (unknown) {
-      return res.json({ sent: false, message: 'The number of this call is not known. Ask for the 10 digit WhatsApp number, read it back in two groups of five digits, and call this tool again with it as phone.' });
+      return res.json({ sent: false, message: 'The number of this call is not known. Ask for the 10 digit WhatsApp number, check it with check_number, and call this tool again with it as phone.' });
     }
     if (!phone || !/^\+91[6-9]\d{9}$/.test(phone)) {
       return res.json({ sent: false, message: 'A valid 10 digit Indian mobile number that is on WhatsApp is needed. Ask for it.' });
