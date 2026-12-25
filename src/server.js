@@ -104,6 +104,7 @@ function buildServer() {
     productGuides: createProductGuides({ salesforce }),
     customers,
     chat,
+    callTraces: true,
     checkSalesforce: async () => {
       const limits = await sfRequest('/limits');
       return { dailyApiRequests: limits.DailyApiRequests };

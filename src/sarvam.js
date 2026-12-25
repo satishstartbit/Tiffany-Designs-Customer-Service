@@ -89,7 +89,22 @@ function createSarvamClient({ baseUrl, apiKey, orgId, workspaceId, agentId, appV
     return { status: res.status, body: await res.text(), retryAfter: res.headers.get('retry-after') };
   }
 
-  return { addToCampaign, startCall, canStartCalls, getWebCallUrl, canStartWebCalls };
+  const canReadTraces = Boolean(apiKey && orgId && workspaceId && agentId);
+
+  // One call's event trace from Sarvam analytics: each turn's LLM, tool, speech and translation events, plus the call's
+  // start, end and post-call analysis. `interactionId` is "<YYYYMMDD>/<id>". Null while Sarvam has no trace for it.
+  async function getInteractionTrace(interactionId, { timeoutMs = 10000 } = {}) {
+    if (!canReadTraces) throw new Error('Call traces need SARVAM_API_KEY, SARVAM_ORG_ID, SARVAM_WORKSPACE_ID and SARVAM_AGENT_ID');
+    const res = await fetchImpl(
+      `${baseUrl}/api/analytics/v1/${orgId}/${workspaceId}/${agentId}/traces/${encodeURIComponent(interactionId)}`,
+      { method: 'GET', headers: { 'X-API-Key': apiKey }, signal: AbortSignal.timeout(timeoutMs) },
+    );
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Sarvam trace request failed (${res.status})`);
+    return res.json();
+  }
+
+  return { addToCampaign, startCall, canStartCalls, getWebCallUrl, canStartWebCalls, getInteractionTrace, canReadTraces };
 }
 
 module.exports = { createSarvamClient, cohortName, cleanApiKey };

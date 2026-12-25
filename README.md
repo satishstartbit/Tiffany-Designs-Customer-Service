@@ -83,6 +83,30 @@ npm run review:salesforce   # read-only review of the org -> salesforce-review.j
 
 All settings are in `.env`; see `.env.example`. Locally, scheduled calls are kept in `data/jobs.json` and run by a timer every 30 seconds.
 
+## Call tracing
+
+`voice-agent-logger.cjs` logs each call the voice agent handles:
+
+- every request its tools make to `/api/agent`, with the answer, the time it took and the status;
+- every Salesforce read and write made for that request (`src/salesforce.js`), with the time it took, or the error;
+- from Sarvam's call-finished webhook, the conversation and the final agent variables;
+- then Sarvam's own trace of the call (`getInteractionTrace` in `src/sarvam.js`, which needs `SARVAM_API_KEY`, `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID` and `SARVAM_AGENT_ID`). This covers the agent variables and greeting at the start, each turn's words as heard, the agent's reply or tool calls with their arguments, each tool's answer, the post-call analysis and the app version. Sarvam writes the trace a little after the call, so the server asks for it 2, 10 and 30 seconds after the webhook, and logs "not found" when it never comes.
+
+Before anything is written, the logger masks phone numbers down to their last four digits, plus emails, address fields, `caller_details` and secrets. Names are not masked.
+
+The log goes to the server's console and to `logs/voice-agent-<date>.log`, kept for 14 days. On Render the disk is wiped on every deploy and restart. With `LANGSMITH_API_KEY` set (and `LANGSMITH_PROJECT`, default `voice-agent`), each call is also one trace in LangSmith. It holds one run per request and one step per Salesforce answer, plus a "Sarvam agent" run with one run per turn, which holds the turn's LLM and tool steps. Sarvam's events carry no times, so those runs sit at the end of the call. LangSmith is never awaited, and its errors never reach the agent. Send nothing to LangSmith except through this file, because the file is what masks the data.
+
+What is not logged:
+
+- requests without the agent secret;
+- the staff console, the cron and the webhooks;
+- the website chat's tool requests, which carry no call id: they are logged on the server only, never in LangSmith.
+
+- **Sarvam:** add the header `X-Interaction-Id` (type @ and pick Interaction ID) to every API tool. Under Settings > Webhooks, add a webhook for `https://<server>/sarvam/call-finished`, put its signing secret in `SARVAM_WEBHOOK_SECRET`, and select it on the phone line. The route checks the signature over the timestamp and the raw body, refuses a timestamp more than 5 minutes off, and writes only the log.
+- **Read the log:** `node voice-agent-logger.cjs` lists the last 10 calls, and `node voice-agent-logger.cjs <interaction id>` shows one call, with the Sarvam trace under "SARVAM TRACE".
+- **Test:** with the server running, `node scripts/test-call-trace.js` sends a fake call and prints its id. The call is two customer lookups of made-up numbers, which only read Salesforce, then a signed webhook with four lines. Its Sarvam trace is "not found". With `--id <interaction id>` of a real call to the Tiffany agent, the fake call takes that id, and that call's Sarvam trace is added.
+- **Delivery check calls** name their own webhook (`/api/webhooks/sarvam`, the Salesforce call log). That route also hands each connected call to the logger, so their traces get the conversation and the Sarvam trace too. A call is saved once, even when both webhooks deliver it.
+
 ## Deploy on Render (current)
 
 The server runs at process.env.PUBLIC_BASE_URL, built from `main` on GitHub with `npm start`. One process serves the API and runs the scheduler every 30 seconds. The Sarvam agent's tools (version 3) and the website panel's Salesforce credential both point at it.

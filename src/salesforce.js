@@ -1,3 +1,5 @@
+const { logStep } = require('../voice-agent-logger.cjs');
+
 const API_VERSION = 'v62.0';
 
 // A request Salesforce does not answer keeps the caller in silence until the voice platform gives up on the tool (10
@@ -57,10 +59,27 @@ async function requestToken() {
   return cachedToken;
 }
 
-// Requests made at the same time, as after a restart, share one token request.
+// What Salesforce answered, or why it failed, with the time it took, for the trace of the voice agent request being
+// answered (voice-agent-logger.cjs, which masks it and logs nothing outside such a request). `shown` picks what of the
+// answer is logged. Logging never throws, so the answer and any error reach the caller as before.
+function traced(action, request, run, shown = (result) => ({ result })) {
+  const started = Date.now();
+  return run().then(
+    (result) => {
+      logStep(`salesforce.${action}`, { ...request, ms: Date.now() - started, ...shown(result) });
+      return result;
+    },
+    (err) => {
+      logStep(`salesforce.${action}`, { ...request, ms: Date.now() - started, error: err.message });
+      throw err;
+    },
+  );
+}
+
+// Requests made at the same time, as after a restart, share one token request. Its trace step has the time only.
 async function getAccessToken({ force = false } = {}) {
   if (cachedToken && !force) return cachedToken;
-  if (!tokenRequest) tokenRequest = requestToken().finally(() => { tokenRequest = null; });
+  if (!tokenRequest) tokenRequest = traced('token', {}, requestToken, () => ({})).finally(() => { tokenRequest = null; });
   return tokenRequest;
 }
 
@@ -104,14 +123,15 @@ async function createMany(sobject, records) {
   return results.map((r) => r.id);
 }
 
+// A describe is the object's whole schema, so its trace step has the number of fields only.
 const salesforce = {
-  query: (soql) => sfRequest(`/query?q=${encodeURIComponent(soql)}`).then((r) => r.records),
-  search: (sosl) => sfRequest(`/search?q=${encodeURIComponent(sosl)}`).then((r) => r.searchRecords || []),
-  describe: (sobject) => sfRequest(`/sobjects/${sobject}/describe`),
-  create: (sobject, fields) => sfRequest(`/sobjects/${sobject}`, { method: 'POST', body: JSON.stringify(fields) }),
-  createMany,
-  update: (sobject, id, fields) => sfRequest(`/sobjects/${sobject}/${id}`, { method: 'PATCH', body: JSON.stringify(fields) }),
-  remove: (sobject, id) => sfRequest(`/sobjects/${sobject}/${id}`, { method: 'DELETE' }),
+  query: (soql) => traced('query', { soql }, () => sfRequest(`/query?q=${encodeURIComponent(soql)}`).then((r) => r.records)),
+  search: (sosl) => traced('search', { sosl }, () => sfRequest(`/search?q=${encodeURIComponent(sosl)}`).then((r) => r.searchRecords || [])),
+  describe: (sobject) => traced('describe', { sobject }, () => sfRequest(`/sobjects/${sobject}/describe`), (r) => ({ fields: r?.fields?.length ?? null })),
+  create: (sobject, fields) => traced('create', { sobject, fields }, () => sfRequest(`/sobjects/${sobject}`, { method: 'POST', body: JSON.stringify(fields) })),
+  createMany: (sobject, records) => traced('createMany', { sobject, records }, () => createMany(sobject, records)),
+  update: (sobject, id, fields) => traced('update', { sobject, id, fields }, () => sfRequest(`/sobjects/${sobject}/${id}`, { method: 'PATCH', body: JSON.stringify(fields) })),
+  remove: (sobject, id) => traced('remove', { sobject, id }, () => sfRequest(`/sobjects/${sobject}/${id}`, { method: 'DELETE' })),
 };
 
 module.exports = { getAccessToken, sfRequest, salesforce };

@@ -11,6 +11,7 @@ const adminRouter = require('./routes/admin');
 const cronRouter = require('./routes/cron');
 const invoiceUploadsRouter = require('./routes/invoiceUploads');
 const chatRouter = require('./routes/chat');
+const { voiceAgentLogger, sarvamWebhook, traceFinishedCall } = require('../voice-agent-logger.cjs');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
@@ -18,13 +19,21 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 // `productGuides` (src/crm/productGuides.js) turns on product guides in the console and for the agent.
 // `customers` (src/crm/customers.js) turns on customer edits in the console.
 // `chat` (src/chat/chatAgent.js) turns on the website chat for the Next.js site.
+// `callTraces` logs every call: the voice agent's requests and what Salesforce answered, and the conversation from
+// Sarvam's signed call-finished webhook (and the delivery calls' own webhook), in logs/ and, with LANGSMITH_API_KEY, in
+// LangSmith (voice-agent-logger.cjs, which masks phone numbers, emails and addresses first). With Sarvam's API key the
+// call's Sarvam trace (each turn's LLM reply and tool calls) is added too. buildServer turns it on; the tests leave it off.
 function createApp({
   crm, sarvam, scheduler, config, checkSalesforce, limiter, webCallLimiter, consoleData, deliveryCalls, invoices, productGuides, customers,
-  chat, now = () => Date.now(), logger = console,
+  chat, callTraces = false, now = () => Date.now(), logger = console,
 }) {
   const app = express();
   // Render and Vercel sit behind proxies; the visitor address comes from X-Forwarded-For.
   app.set('trust proxy', true);
+  const fetchTrace = callTraces && sarvam?.canReadTraces ? (id) => sarvam.getInteractionTrace(id) : null;
+  // Before express.json(), since the signature covers the raw body. It checks its own signature (SARVAM_WEBHOOK_SECRET)
+  // and only writes the call's log and trace.
+  if (callTraces) app.post('/sarvam/call-finished', sarvamWebhook({ fetchTrace }));
   app.use(express.json({ limit: '2mb' }));
 
   const internalKey = requireSecret(() => config.internalApiKey, (req) => req.get('x-api-key'), 'INTERNAL_API_KEY');
@@ -70,7 +79,8 @@ function createApp({
   app.get('/api/jobs', internalKey, async (req, res) => res.json({ jobs: await scheduler.list() }));
   // Places the calls that are due; on Vercel this replaces the in-process timer.
   app.get('/api/cron/jobs', cronSecret, async (req, res) => res.json(await scheduler.tick()));
-  app.use('/api/agent', agentSecret, agentToolsRouter({
+  // The log comes after the agent secret, so a request without it is neither logged nor sent to LangSmith.
+  app.use('/api/agent', agentSecret, ...(callTraces ? [voiceAgentLogger()] : []), agentToolsRouter({
     crm,
     now,
     logger,
@@ -87,7 +97,9 @@ function createApp({
       logger,
     }));
   }
-  app.use('/api/webhooks', webhookToken, webhooksRouter({ crm, now, logger }));
+  app.use('/api/webhooks', webhookToken, webhooksRouter({
+    crm, now, logger, traceCall: callTraces ? (call) => traceFinishedCall(call, { fetchTrace }) : null,
+  }));
   if (consoleData) app.use('/api/admin', internalKey, adminRouter({ consoleData, productGuides, customers }));
   if (chat) app.use('/api/chat', internalKey, chatRouter({ chat, config, logger }));
   if (deliveryCalls) app.use('/cron', cronRouter({ deliveryCalls, now }));

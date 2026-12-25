@@ -20,7 +20,9 @@ function whoFrom(recordId) {
 }
 
 // Sarvam posts here after every outbound attempt and every inbound call.
-module.exports = function webhooksRouter({ crm, now = () => Date.now(), logger = console }) {
+// traceCall(payload), when given, adds a connected call to the call traces (voice-agent-logger.cjs); it returns at once
+// and never throws, so it neither slows nor changes this route.
+module.exports = function webhooksRouter({ crm, now = () => Date.now(), logger = console, traceCall = null }) {
   const router = express.Router();
 
   router.post('/sarvam', async (req, res) => {
@@ -36,6 +38,9 @@ module.exports = function webhooksRouter({ crm, now = () => Date.now(), logger =
     const retrying = direction === 'outbound' && p.next_action_status;
     if (!connected && retrying) {
       return res.json({ ok: true, logged: false, reason: 'attempt will be retried' });
+    }
+    if (connected && traceCall) {
+      try { traceCall(p); } catch { /* tracing must never break the call log */ }
     }
 
     const vars = { ...(p.final_agent_variables || {}), ...(p.output_agent_variables || {}) };
