@@ -1329,11 +1329,20 @@ test.describe('agent tools used during a call', () => {
       assert.match(ok.message, /^The PIN code is 3 0 2 0 2 0, which has the right number of digits\. Read these digits back/);
     }
     const short = await check('pin', '30202');
-    assert.deepEqual([short.normalized, short.digit_count, short.format_valid], ['30202', 5, false]);
-    assert.match(short.message, /^The PIN code was heard as 3 0 2 0 2, which is 5 digits; a PIN code has 6\. Say it was not heard clearly, ask the customer to say the PIN code one digit at a time/);
-    assert.match(short.message, /After two tries that do not fit, offer a call back from the service team/);
+    assert.deepEqual([short.normalized, short.digit_count, short.format_valid, short.complete], ['30202', 5, false, false]);
+    assert.match(short.message, /^So far the PIN code is 3 0 2 0 2, 5 of its 6 digits\. Nothing is saved or looked up with it yet\. Say only ji and let the customer go on/);
+    assert.doesNotMatch(short.message, /not heard clearly/, 'a number still being said is not called unclear');
     const long = await check('pin', '3020200');
     assert.deepEqual([long.digit_count, long.format_valid], [7, false]);
+    assert.match(long.message, /which is 7 digits; a PIN code has 6\. Say it was not heard clearly, ask the customer to say the PIN code once more from the start, one digit at a time/);
+    assert.match(long.message, /After two tries that do not fit, offer a call back from the service team/);
+    assert.match((await check('pin', '030202')).message, /no PIN code starts with 0\. Say it was not heard clearly/);
+    // On a live call the caller said the PIN code in pairs over three turns, and the agent, told only to wait, never
+    // checked it: each part is checked with the digits so far, and the third one fits.
+    assert.match((await check('pin', '30')).message, /^So far the PIN code is 3 0, 2 of its 6 digits\./);
+    assert.match((await check('pin', '30 20')).message, /^So far the PIN code is 3 0 2 0, 4 of its 6 digits\./);
+    assert.equal((await check('pin', '30 20 30')).format_valid, true);
+    assert.match((await check('mobile', '98290')).message, /^So far the mobile number is 9 8 2 9 0, 5 of its 10 digits\./);
     assert.deepEqual([(await check('pin', 'not clear')).digit_count, (await check('pin', 'not clear')).format_valid], [0, false]);
 
     const mobile = await check('mobile', '+91 98 29 01 23 45');

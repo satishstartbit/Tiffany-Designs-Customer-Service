@@ -1267,13 +1267,28 @@ module.exports = function agentToolsRouter({
     const isPin = /pin|postal/i.test(String(body.kind || '')) || (!body.kind && digits.length <= 6);
     const kind = isPin ? 'pin' : 'mobile';
     const label = isPin ? 'PIN code' : 'mobile number';
-    // Said slowly, the digits come over several turns: the agent answers each pause with one word, so the customer
-    // goes on instead of starting again, and checks every digit of those turns together.
-    const again = `ask the customer to say the ${label} one digit at a time. While the customer is saying digits, answer each pause `
-      + 'with only ji, and then call this tool again with every digit heard in those turns, in order. After two tries '
-      + 'that do not fit, offer a call back from the service team; entering the number on the keypad is not available.';
+    const size = isPin ? 6 : 10;
+    const again = `ask the customer to say the ${label} once more from the start, one digit at a time, and call this tool after `
+      + 'each part as heard so far. After two tries that do not fit, offer a call back from the service team; entering '
+      + 'the number on the keypad is not available.';
     if (!digits) {
       return res.json({ kind, normalized: '', digit_count: 0, format_valid: false, message: `No digits were heard for the ${label}. Say it was not heard clearly, ${again}` });
+    }
+    // Said slowly ("30", "20", "30"), the digits come over several turns, and only this tool can tell when they are
+    // all there: the agent answers a part with one word, so the customer goes on instead of starting again, and calls
+    // this tool after every part with the digits so far, until they fit.
+    if (digits.length < size) {
+      return res.json({
+        kind,
+        normalized: digits,
+        digit_count: digits.length,
+        format_valid: false,
+        complete: false,
+        message: `So far the ${label} is ${spokenDigits(digits)}, ${digits.length} of its ${size} digits. Nothing is saved or looked up `
+          + 'with it yet. Say only ji and let the customer go on; when more digits come, call this tool again with these digits '
+          + 'followed by the new ones. When the customer starts the number again, call it with the new digits alone. When the '
+          + `customer has stopped, ask for the rest of the ${label}.`,
+      });
     }
     const problem = saidNumberProblem(isPin ? 'postal_code' : 'phone', value);
     if (problem) {
