@@ -1267,7 +1267,10 @@ module.exports = function agentToolsRouter({
     const isPin = /pin|postal/i.test(String(body.kind || '')) || (!body.kind && digits.length <= 6);
     const kind = isPin ? 'pin' : 'mobile';
     const label = isPin ? 'PIN code' : 'mobile number';
-    const again = `ask the customer to say the ${label} one digit at a time, and call this tool again with what is heard. After two tries `
+    // Said slowly, the digits come over several turns: the agent answers each pause with one word, so the customer
+    // goes on instead of starting again, and checks every digit of those turns together.
+    const again = `ask the customer to say the ${label} one digit at a time. While the customer is saying digits, answer each pause `
+      + 'with only ji, and then call this tool again with every digit heard in those turns, in order. After two tries '
       + 'that do not fit, offer a call back from the service team; entering the number on the keypad is not available.';
     if (!digits) {
       return res.json({ kind, normalized: '', digit_count: 0, format_valid: false, message: `No digits were heard for the ${label}. Say it was not heard clearly, ${again}` });
