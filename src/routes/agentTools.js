@@ -1292,6 +1292,9 @@ module.exports = function agentToolsRouter({
           + `starts the number again, call it with the new digits alone. When the customer says something other than digits, ask in a few words for the rest of the ${label}, never saying how many digits came.`,
       });
     }
+    // A number that does not fit was heard, so the agent says back what it heard and why it does not fit ("I heard
+    // 7 3 4 5 7 8 9, that is 7 digits, a PIN code has 6"); told to say it was not heard clearly, it told a customer
+    // who had said every digit that it could not hear them.
     const problem = saidNumberProblem(isPin ? 'postal_code' : 'phone', value);
     if (problem) {
       return res.json({
@@ -1299,7 +1302,8 @@ module.exports = function agentToolsRouter({
         normalized: digits,
         digit_count: digits.length,
         format_valid: false,
-        message: `${problem.split(' Nothing is saved')[0]} Say it was not heard clearly, ${again}`,
+        message: `${problem.split(' Nothing is saved')[0]} Tell the customer in one short sentence what was heard and why it does not fit, `
+          + `as said here, never that it was not heard; then ${again}`,
       });
     }
     const normalized = isPin ? pinCodeSaid(value) : lastTenDigits(normalizePhone(value));

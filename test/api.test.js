@@ -1336,9 +1336,10 @@ test.describe('agent tools used during a call', () => {
       'on a call the agent told the customer only four digits had come, instead of asking for the rest');
     const long = await check('pin', '3020200');
     assert.deepEqual([long.digit_count, long.format_valid], [7, false]);
-    assert.match(long.message, /which is 7 digits; a PIN code has 6\. Say it was not heard clearly, ask in a few words for the PIN code once more from the start, one digit at a time/);
+    assert.match(long.message, /^The PIN code was heard as 3 0 2 0 2 0 0, which is 7 digits; a PIN code has 6\. Tell the customer in one short sentence what was heard and why it does not fit, as said here, never that it was not heard; then ask in a few words for the PIN code once more from the start, one digit at a time/);
+    assert.doesNotMatch(long.message, /not heard clearly/, 'on a call the agent told a customer who had said 7 digits that it could not hear them');
     assert.match(long.message, /After two tries that do not fit, offer a call back from the service team/);
-    assert.match((await check('pin', '030202')).message, /no PIN code starts with 0\. Say it was not heard clearly/);
+    assert.match((await check('pin', '030202')).message, /^The PIN code was heard as 0 3 0 2 0 2, and no PIN code starts with 0\. Tell the customer in one short sentence what was heard/);
     // On a live call the caller said the PIN code in pairs over three turns, and the agent, told only to wait, never
     // checked it: each part is checked with the digits so far, and the third one fits.
     assert.match((await check('pin', '30')).message, /^So far the PIN code is 3 0, 2 of its 6 digits, and the customer is still saying it\./);
