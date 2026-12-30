@@ -36,14 +36,14 @@ async function setup({ env = {}, status, body, headers } = {}) {
   return { start, sarvam, clock, logged };
 }
 
-test('the site asks Sarvam for a signed call URL with the server key and the server agent version', async () => {
+test('the site asks Sarvam for a signed call URL with the server key and no version, so the latest committed one', async () => {
   const { start, sarvam } = await setup({ env: { SARVAM_API_KEY: ' "sk_samvaad_test" ', SARVAM_APP_VERSION: '3' } });
   const res = await start({ query: 'interaction_type=call&version=99' });
   assert.equal(res.status, 200);
   assert.equal(res.body, LINK);
   assert.equal(res.headers['Cache-Control'], 'no-store');
   assert.equal(sarvam.requests[0].url, 'https://apps.sarvam.ai/api/app-runtime/orgs/01a0c3a4-b74a-7441-813a-d7d799923769'
-    + '/workspaces/01a0c3ef-4753-7a81-a20c-07f739dcf1d6/apps/Tiffany-Des-4ab4474a-620f/url?interaction_type=call&version=3');
+    + '/workspaces/01a0c3ef-4753-7a81-a20c-07f739dcf1d6/apps/Tiffany-Des-4ab4474a-620f/url?interaction_type=call', 'neither SARVAM_APP_VERSION nor the browser\'s version is sent');
   assert.equal(sarvam.requests[0].options.headers['X-API-Key'], 'sk_samvaad_test', 'a pasted key loses its quotes and spaces');
 });
 

@@ -1332,9 +1332,11 @@ test.describe('agent tools used during a call', () => {
     assert.deepEqual([short.normalized, short.digit_count, short.format_valid, short.complete], ['30202', 5, false, false]);
     assert.match(short.message, /^So far the PIN code is 3 0 2 0 2, 5 of its 6 digits, and the customer is still saying it\. Nothing is saved or looked up with it yet\. Reply with only a full stop, with no words, so nothing is spoken/);
     assert.doesNotMatch(short.message, /not heard clearly/, 'a number still being said is not called unclear');
+    assert.match(short.message, /ask in a few words for the rest of the PIN code, never saying how many digits came\.$/,
+      'on a call the agent told the customer only four digits had come, instead of asking for the rest');
     const long = await check('pin', '3020200');
     assert.deepEqual([long.digit_count, long.format_valid], [7, false]);
-    assert.match(long.message, /which is 7 digits; a PIN code has 6\. Say it was not heard clearly, ask the customer to say the PIN code once more from the start, one digit at a time/);
+    assert.match(long.message, /which is 7 digits; a PIN code has 6\. Say it was not heard clearly, ask in a few words for the PIN code once more from the start, one digit at a time/);
     assert.match(long.message, /After two tries that do not fit, offer a call back from the service team/);
     assert.match((await check('pin', '030202')).message, /no PIN code starts with 0\. Say it was not heard clearly/);
     // On a live call the caller said the PIN code in pairs over three turns, and the agent, told only to wait, never
@@ -1681,7 +1683,8 @@ test.describe('website call widget', () => {
     assert.equal(res.status, 200);
     assert.deepEqual(res.body, { url: 'wss://apps.sarvam.test/session?token=t1', reference_id: 'ref-1', expires_at: '2026-10-14T07:00:00Z' });
     assert.equal(res.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(s.sarvam.webSessions, [{ interaction_type: 'call', version: 3 }], 'the server picks the agent version, not the browser');
+    assert.deepEqual(s.sarvam.webSessions, [{ interaction_type: 'call' }],
+      'no version, neither SARVAM_APP_VERSION nor the browser\'s, so Sarvam serves the latest committed one');
   });
 
   test('with the number the customer typed, the call link also names the customer’s first name', async (t) => {

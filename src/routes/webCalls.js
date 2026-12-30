@@ -32,7 +32,7 @@ module.exports = function webCallsRouter({ sarvam, config, limiter, crm, logger 
   });
 
   router.get('/orgs/:orgId/workspaces/:workspaceId/apps/:appId/url', async (req, res) => {
-    const { orgId, workspaceId, agentId, appVersion } = config.sarvam;
+    const { orgId, workspaceId, agentId } = config.sarvam;
     // The key works for every agent in the shared workspace; only the Tiffany agent may be reached through it.
     if (req.params.orgId !== orgId || req.params.workspaceId !== workspaceId || req.params.appId !== agentId) {
       return res.status(404).json({ error: 'not_found' });
@@ -52,8 +52,9 @@ module.exports = function webCallsRouter({ sarvam, config, limiter, crm, logger 
 
     const interactionType = INTERACTION_TYPES.includes(req.query.interaction_type) ? req.query.interaction_type : 'call';
     try {
-      // The server's agent version wins over the browser's, so website and phone calls reach the same version.
-      const upstream = await sarvam.getWebCallUrl({ interaction_type: interactionType, version: appVersion || undefined });
+      // No version is sent, so Sarvam serves the agent's latest committed version; SARVAM_APP_VERSION (for phone calls)
+      // and a version the browser asks for are both left out.
+      const upstream = await sarvam.getWebCallUrl({ interaction_type: interactionType });
       // A refused key is the server's setup, not the visitor's; Sarvam's wording would only confuse the caller.
       if (upstream.status === 401 || upstream.status === 403) {
         logger.error(`Sarvam refused SARVAM_API_KEY for a web call (${upstream.status}): ${upstream.body}. `

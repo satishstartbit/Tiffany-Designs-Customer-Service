@@ -1268,7 +1268,7 @@ module.exports = function agentToolsRouter({
     const kind = isPin ? 'pin' : 'mobile';
     const label = isPin ? 'PIN code' : 'mobile number';
     const size = isPin ? 6 : 10;
-    const again = `ask the customer to say the ${label} once more from the start, one digit at a time, and call this tool after `
+    const again = `ask in a few words for the ${label} once more from the start, one digit at a time, and call this tool after `
       + 'each part as heard so far. After two tries that do not fit, offer a call back from the service team; entering '
       + 'the number on the keypad is not available.';
     if (!digits) {
@@ -1289,7 +1289,7 @@ module.exports = function agentToolsRouter({
         message: `So far the ${label} is ${spokenDigits(digits)}, ${digits.length} of its ${size} digits, and the customer is still saying it. `
           + 'Nothing is saved or looked up with it yet. Reply with only a full stop, with no words, so nothing is spoken and the customer goes on. '
           + 'When more digits come, call this tool again with these digits followed by the new ones; when the customer '
-          + `starts the number again, call it with the new digits alone. When the customer says something other than digits, ask in a few words for the rest of the ${label}.`,
+          + `starts the number again, call it with the new digits alone. When the customer says something other than digits, ask in a few words for the rest of the ${label}, never saying how many digits came.`,
       });
     }
     const problem = saidNumberProblem(isPin ? 'postal_code' : 'phone', value);

@@ -48,8 +48,8 @@ export async function startWebSession(
   const query = new URLSearchParams({
     interaction_type: INTERACTION_TYPES.includes(searchParams.get('interaction_type')) ? searchParams.get('interaction_type') : 'call',
   });
-  // The server's agent version wins over the browser's, so website and phone calls reach the same version.
-  if (/^\d+$/.test(env.SARVAM_APP_VERSION || '')) query.set('version', env.SARVAM_APP_VERSION);
+  // No version is sent, so Sarvam serves the agent's latest committed version; SARVAM_APP_VERSION (for phone calls)
+  // and a version the browser asks for are both left out.
   const baseUrl = (env.SARVAM_APPS_BASE_URL || 'https://apps.sarvam.ai').replace(/\/+$/, '');
 
   let res;
