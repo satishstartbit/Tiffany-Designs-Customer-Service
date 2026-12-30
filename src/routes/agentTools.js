@@ -1367,12 +1367,17 @@ module.exports = function agentToolsRouter({
       postalCode: body.postal_code,
     });
     if (!result.saved) return res.json({ saved: false, new_customer: null, message: result.error });
+    // On a call the agent told a customer the PIN code and mobile number were updated without calling this tool. The
+    // answer says what happened in words the agent can repeat: nothing on record is changed until the team checks.
+    const added = result.addedToRequest ? ` The new details are also added to open installation request ${spokenCaseNumber(result.addedToRequest)}, so the visit is planned with them.` : '';
     return res.json({
       saved: true,
       new_customer: result.newCustomer,
+      ...(result.addedToRequest ? { request_number: result.addedToRequest } : {}),
       message: result.newCustomer
         ? `The details are saved for ${result.name}.`
-        : 'The details are noted for the service team, who will check them with the customer before updating the record.',
+        : 'The details are noted for the service team, who will check them with the customer and then update the record; '
+          + `nothing on record is changed yet, so never say it is updated.${added}`,
     });
   });
 

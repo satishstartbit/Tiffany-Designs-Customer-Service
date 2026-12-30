@@ -129,7 +129,7 @@ function createFakeCrm({ now = () => Date.now() } = {}) {
       if (!existing && !input.customerName) return { saved: false, error: "The customer's name is needed to save a new customer." };
       savedCustomers.push({ input, existing: Boolean(existing) });
       return existing
-        ? { saved: true, newCustomer: false, name: existing.name, contactId: existing.id }
+        ? { saved: true, newCustomer: false, name: existing.name, contactId: existing.id, ...(input.postalCode && this.openInstallation ? { addedToRequest: this.openInstallation } : {}) }
         : { saved: true, newCustomer: true, name: input.customerName, contactId: `003S${savedCustomers.length}` };
     },
     async getServiceHistory({ accountId }) {

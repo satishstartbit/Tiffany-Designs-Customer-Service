@@ -1236,15 +1236,50 @@ function createCrm({
     ].filter(Boolean);
     if (named && !details.length) return { saved: true, newCustomer: false, name: named.name, contactId: existing.id };
     if (!details.length) return { saved: false, error: 'No details were given to save. Ask what should be saved.' };
+    // A new address, PIN code or phone given while the customer has an open installation request also goes on that
+    // request, so the visit is not planned at the old place: on a call a customer changing the PIN code of an order with
+    // an open installation was told it was updated, and nothing reached the team. With several open installations the
+    // task names them and none is changed, as the team has to ask which one it is for.
+    const visitDetails = [otherPhone && `Other phone: ${otherPhone}`,
+      (street || cityName || input.state || pin) && `Address: ${[street, cityName, input.state, pin].filter(Boolean).join(', ')}`].filter(Boolean);
+    const installations = visitDetails.length && existing.accountId ? (await salesforce.query(
+      'SELECT Id, CaseNumber, Service_Type__c, Service_Sub_Type__c FROM Case '
+      + `WHERE AccountId = '${escapeSoql(existing.accountId)}' AND IsClosed = false AND Service_Type__c = 'Installation' ORDER BY CreatedDate DESC LIMIT 5`,
+    )).filter((r) => requestKind(r.Service_Type__c, r.Service_Sub_Type__c) === 'installation') : [];
+    const request = installations.length === 1 ? installations[0] : null;
+    if (request) {
+      await appendCaseUpdate(request.Id, ['The customer gave new details for this visit on a voice agent call. Confirm them with the customer before the visit.', ...visitDetails].join('\n'));
+    }
+    const requestsNamed = installations.length > 1
+      ? [`Open installation requests: ${installations.map((r) => r.CaseNumber).join(', ')}. Ask which one the new details are for.`] : [];
     await salesforce.create('Task', compact({
       WhoId: existing.id,
+      WhatId: request?.Id,
       Subject: 'Customer details to update',
-      Description: ['The caller gave these details on a voice agent call. Confirm them with the customer before changing the record.', ...details].join('\n'),
+      Description: ['The caller gave these details on a voice agent call. Confirm them with the customer before changing the record.', ...details, ...requestsNamed].join('\n'),
       Status: 'Not Started',
       Priority: 'Normal',
       ActivityDate: todayInIst(now()).toISOString().slice(0, 10),
     }));
-    return { saved: true, newCustomer: false, name: named?.name || existing.name, contactId: existing.id };
+    return {
+      saved: true,
+      newCustomer: false,
+      name: named?.name || existing.name,
+      contactId: existing.id,
+      ...(request ? { addedToRequest: request.CaseNumber } : {}),
+    };
+  }
+
+  // Adds a dated note to the end of a request's description, as an update to an open request does.
+  async function appendCaseUpdate(caseId, text) {
+    const [current] = await salesforce.query(`SELECT Description FROM Case WHERE Id = '${escapeSoql(caseId)}'`);
+    const stamp = new Date(now()).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+    });
+    const update = `\n\n[Update, ${stamp}]\n${text}`;
+    const before = String(current?.Description || '');
+    const merged = before.length + update.length > CASE_DESCRIPTION_MAX ? `${before.slice(0, CASE_DESCRIPTION_MAX - update.length - 2)}…${update}` : `${before}${update}`;
+    await salesforce.update('Case', caseId, { Description: merged.trim() });
   }
 
   // The customer's latest requests, open or closed, and the latest logged calls.

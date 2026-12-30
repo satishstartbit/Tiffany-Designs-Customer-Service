@@ -1097,6 +1097,46 @@ test('saveCustomerDetails never changes an existing customer; the details go to 
   });
 });
 
+test('a new address or PIN code from a customer with one open installation request is added to that request', async () => {
+  const sf = fakeSalesforce({
+    search: [AARAV],
+    queries: {
+      "Service_Type__c = 'Installation'": () => [{ Id: '500I', CaseNumber: '00001225', Service_Type__c: 'Installation', Service_Sub_Type__c: null }],
+      "SELECT Description FROM Case WHERE Id = '500I'": () => [{ Description: 'Install the study table.' }],
+    },
+  });
+  const result = await createCrm({ salesforce: sf, businessHours: open, now: lateEvening }).saveCustomerDetails({
+    phone: '+919810000001', email: 'aarav@example.com', postalCode: '201309',
+  });
+  assert.deepEqual(result, { saved: true, newCustomer: false, name: 'Aarav Sharma', contactId: '003A', addedToRequest: '00001225' });
+  assert.equal(sf.log.updates.length, 1);
+  const [{ sobject, id, fields }] = sf.log.updates;
+  assert.deepEqual([sobject, id], ['Case', '500I']);
+  assert.match(fields.Description, /^Install the study table\.\n\n\[Update, [^\]]+\]\nThe customer gave new details for this visit/);
+  assert.match(fields.Description, /\nAddress: 201309$/);
+  assert.doesNotMatch(fields.Description, /aarav@example\.com/, 'only what the visit needs goes on the request');
+  const [task] = sf.log.creates;
+  assert.deepEqual([task.sobject, task.fields.WhoId, task.fields.WhatId], ['Task', '003A', '500I']);
+});
+
+test('with several open installation requests the new details only name them for the team', async () => {
+  const sf = fakeSalesforce({
+    search: [AARAV],
+    queries: {
+      "Service_Type__c = 'Installation'": () => [
+        { Id: '500I', CaseNumber: '00001225', Service_Type__c: 'Installation', Service_Sub_Type__c: null },
+        { Id: '500J', CaseNumber: '00001226', Service_Type__c: 'Installation', Service_Sub_Type__c: null },
+      ],
+    },
+  });
+  const result = await createCrm({ salesforce: sf, businessHours: open, now: lateEvening }).saveCustomerDetails({ phone: '+919810000001', address: 'Flat 9', city: 'Noida' });
+  assert.equal(result.addedToRequest, undefined);
+  assert.equal(sf.log.updates.length, 0);
+  const [task] = sf.log.creates;
+  assert.equal(task.fields.WhatId, undefined);
+  assert.match(task.fields.Description, /\nOpen installation requests: 00001225, 00001226\. Ask which one the new details are for\.$/);
+});
+
 test('saveCustomerDetails refuses incomplete details before saving anything', async () => {
   const sf = orderOrg();
   const crm = createCrm({ salesforce: sf, businessHours: open });

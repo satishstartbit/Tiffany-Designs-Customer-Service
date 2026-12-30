@@ -1443,8 +1443,14 @@ test.describe('agent tools used during a call', () => {
 
     const known = await s.call('POST', '/api/agent/customer', { headers: s.agent, body: { phone: '9876543210', contact_number_ending: '3210', address: 'New flat 9', city: 'Noida' } });
     assert.equal(known.body.new_customer, false);
-    assert.equal(known.body.message, 'The details are noted for the service team, who will check them with the customer before updating the record.');
+    assert.equal(known.body.message, 'The details are noted for the service team, who will check them with the customer and then update the record; nothing on record is changed yet, so never say it is updated.');
     assert.doesNotMatch(known.body.message, /Aarav/, 'the name on record is not revealed to the caller');
+    assert.equal(known.body.request_number, undefined);
+
+    s.crm.openInstallation = '00001225';
+    const pin = await s.call('POST', '/api/agent/customer', { headers: s.agent, body: { phone: '9876543210', contact_number_ending: '3210', postal_code: '201309' } });
+    assert.equal(pin.body.request_number, '00001225');
+    assert.match(pin.body.message, /never say it is updated\. The new details are also added to open installation request .+, so the visit is planned with them\.$/);
   });
 
   test('customer details need a valid Indian mobile, and refusals are spoken back', async (t) => {
