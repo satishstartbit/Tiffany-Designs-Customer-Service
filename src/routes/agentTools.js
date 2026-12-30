@@ -1270,8 +1270,8 @@ module.exports = function agentToolsRouter({
     const size = isPin ? 6 : 10;
     // The customer who says "I will say it again from the start" goes straight on with the digits, and anything the
     // agent says then (on calls "ji, please bataiye, main sun rahi hoon") covers the first digits, which are lost.
-    const restart = 'When the customer then says it will be said again or from the start, also after a no, reply with only a '
-      + 'full stop, as the customer goes straight on.';
+    const restart = 'When the customer then says it will be said again or from the start, such as phir se note karo or shuru se '
+      + 'batata hoon, also after a no, reply with only a full stop, never asking for it, as the customer goes straight on.';
     const again = `ask in a few words for the ${label} once more from the start, one digit at a time, and call this tool after `
       + `each part as heard so far. ${restart} After two tries that do not fit, offer a call back from the service team; entering `
       + 'the number on the keypad is not available.';
@@ -1311,7 +1311,10 @@ module.exports = function agentToolsRouter({
           + 'Nothing is saved or looked up with it yet. Reply with only a full stop, with no words, so nothing is spoken and the customer goes on. '
           + 'When more digits come, call this tool again with these digits followed by the new ones; when the customer '
           + 'starts the number again, call it with the new digits alone. To a word that only agrees or goes on, such as ji, '
-          + 'haan, ok or note kijiye, reply again with only a full stop. When the customer says the whole '
+          + 'haan, ok or note kijiye, reply again with only a full stop. '
+          // On a call, after the agent had said back the digits so far, the customer said "phir se note karein" and went
+          // straight on; the agent's "ji, aap shuru se number bata dijiye" covered the first digit, which was lost.
+          + `${restart} The digits after such a restart are a new number, sent to this tool alone. When the customer says the whole `
           + `${label} was said, or asks what was heard, say back in one short sentence that ${heard} was heard so far and ask for only `
           + 'the digits after them, never saying how many digits came; the digits the customer says next go after these.',
       });

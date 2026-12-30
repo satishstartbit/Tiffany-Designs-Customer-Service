@@ -1340,6 +1340,9 @@ test.describe('agent tools used during a call', () => {
     // On a call a lone haan while digits were still coming got that read-back, spoken over the next digits.
     assert.match(short.message, /To a word that only agrees or goes on, such as ji, haan, ok or note kijiye, reply again with only a full stop\./);
     assert.match(short.message, /the digits the customer says next go after these\.$/);
+    // On a call, after the digits so far were said back, "phir se note karein" got "ji, aap shuru se number bata dijiye",
+    // which covered the first digit of the number said again.
+    assert.match(short.message, /When the customer then says it will be said again or from the start, such as phir se note karo or shuru se batata hoon, also after a no, reply with only a full stop, never asking for it, as the customer goes straight on\. The digits after such a restart are a new number, sent to this tool alone\./);
     const long = await check('pin', '3020200');
     assert.deepEqual([long.digit_count, long.format_valid], [7, false]);
     assert.match(long.message, /^The PIN code was heard as 3 0 2 0 2 0 0, which is 7 digits; a PIN code has 6\. Tell the customer in one short sentence what was heard and why it does not fit, as said here, never that it was not heard; then ask in a few words for the PIN code once more from the start, one digit at a time/);
@@ -1359,8 +1362,8 @@ test.describe('agent tools used during a call', () => {
     assert.deepEqual([coming.digit_count, coming.complete], [0, false]);
     assert.match(coming.message, /^No digits of the mobile number have come yet\. When the customer offers to say it, says it is coming or asks to note it, also after a no, reply with only a full stop, with no words/);
     // After a number that does not fit, or one read back, "no, I will say it again" gets the same silence.
-    assert.match(long.message, /When the customer then says it will be said again or from the start, also after a no, reply with only a full stop/);
-    assert.match((await check('pin', '302020')).message, /When the customer then says it will be said again or from the start, also after a no, reply with only a full stop/);
+    assert.match(long.message, /When the customer then says it will be said again or from the start, such as phir se note karo or shuru se batata hoon, also after a no, reply with only a full stop, never asking for it/);
+    assert.match((await check('pin', '302020')).message, /When the customer then says it will be said again or from the start, such as phir se note karo or shuru se batata hoon, also after a no, reply with only a full stop, never asking for it/);
 
     const mobile = await check('mobile', '+91 98 29 01 23 45');
     assert.deepEqual([mobile.normalized, mobile.digit_count, mobile.format_valid], ['9829012345', 10, true], 'the country code is not part of the ten digits');
