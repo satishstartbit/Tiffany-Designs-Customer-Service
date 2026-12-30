@@ -1275,8 +1275,9 @@ module.exports = function agentToolsRouter({
       return res.json({ kind, normalized: '', digit_count: 0, format_valid: false, message: `No digits were heard for the ${label}. Say it was not heard clearly, ${again}` });
     }
     // Said slowly ("30", "20", "30"), the digits come over several turns, and only this tool can tell when they are
-    // all there: the agent answers a part with one word, so the customer goes on instead of starting again, and calls
-    // this tool after every part with the digits so far, until they fit.
+    // all there: the agent stays silent after a part, so the customer goes on instead of starting again, and calls
+    // this tool after every part with the digits so far, until they fit. When the customer stays quiet, the agent's
+    // first silence nudge (5 seconds, written by the model) asks for the rest.
     if (digits.length < size) {
       return res.json({
         kind,
@@ -1284,10 +1285,10 @@ module.exports = function agentToolsRouter({
         digit_count: digits.length,
         format_valid: false,
         complete: false,
-        message: `So far the ${label} is ${spokenDigits(digits)}, ${digits.length} of its ${size} digits. Nothing is saved or looked up `
-          + 'with it yet. Say only ji and let the customer go on; when more digits come, call this tool again with these digits '
-          + 'followed by the new ones. When the customer starts the number again, call it with the new digits alone. When the '
-          + `customer has stopped, ask for the rest of the ${label}.`,
+        message: `So far the ${label} is ${spokenDigits(digits)}, ${digits.length} of its ${size} digits, and the customer is still saying it. `
+          + 'Nothing is saved or looked up with it yet. Give no spoken reply this turn, not even ji: stay silent so the customer '
+          + 'goes on. When more digits come, call this tool again with these digits followed by the new ones; when the customer '
+          + `starts the number again, call it with the new digits alone. When the customer says something other than digits, ask in a few words for the rest of the ${label}.`,
       });
     }
     const problem = saidNumberProblem(isPin ? 'postal_code' : 'phone', value);
