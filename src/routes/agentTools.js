@@ -1294,7 +1294,8 @@ module.exports = function agentToolsRouter({
     // all there: the agent answers a part with a lone full stop, which is nothing to speak, so the customer goes on
     // instead of starting again, and calls this tool after every part with the digits so far, until they fit. Told
     // to say nothing at all, the model made up an apology or asked for the number again; a fixed reply it keeps to.
-    // When the customer stays quiet, the agent's first silence nudge (after 5 seconds) asks the customer to go on.
+    // When the customer stays quiet, the agent's first silence nudge (after 10 seconds) asks whether they are there;
+    // a go on after 5 seconds was spoken in the middle of numbers said slowly, and removed.
     // A last digit said softly after a pause can be lost by the speech recogniser, and the customer then says the whole
     // number was said. Told only to ask for the rest, the agent said go on, and the customer did not know what was
     // missing and said the end of the number again, which the agent took for a new number. So it says back the digits
