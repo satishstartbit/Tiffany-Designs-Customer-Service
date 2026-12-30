@@ -1275,10 +1275,10 @@ module.exports = function agentToolsRouter({
       return res.json({ kind, normalized: '', digit_count: 0, format_valid: false, message: `No digits were heard for the ${label}. Say it was not heard clearly, ${again}` });
     }
     // Said slowly ("30", "20", "30"), the digits come over several turns, and only this tool can tell when they are
-    // all there: the agent answers a part with the one word ji, so the customer goes on instead of starting again,
-    // and calls this tool after every part with the digits so far, until they fit. Told to say nothing at all, the
-    // model made up an apology or asked for the number again, so one word is the shortest reply it keeps to. When
-    // the customer stays quiet, the agent's first silence nudge (after 5 seconds) asks the customer to go on.
+    // all there: the agent answers a part with a lone full stop, which is nothing to speak, so the customer goes on
+    // instead of starting again, and calls this tool after every part with the digits so far, until they fit. Told
+    // to say nothing at all, the model made up an apology or asked for the number again; a fixed reply it keeps to.
+    // When the customer stays quiet, the agent's first silence nudge (after 5 seconds) asks the customer to go on.
     if (digits.length < size) {
       return res.json({
         kind,
@@ -1287,7 +1287,7 @@ module.exports = function agentToolsRouter({
         format_valid: false,
         complete: false,
         message: `So far the ${label} is ${spokenDigits(digits)}, ${digits.length} of its ${size} digits, and the customer is still saying it. `
-          + 'Nothing is saved or looked up with it yet. Reply with only the one word ji, nothing else, so the customer goes on. '
+          + 'Nothing is saved or looked up with it yet. Reply with only a full stop, with no words, so nothing is spoken and the customer goes on. '
           + 'When more digits come, call this tool again with these digits followed by the new ones; when the customer '
           + `starts the number again, call it with the new digits alone. When the customer says something other than digits, ask in a few words for the rest of the ${label}.`,
       });
