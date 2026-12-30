@@ -33,6 +33,15 @@ test('a number is read as it was said: in groups, in an Indian script, as words,
   assert.equal(digitsSaid('not known'), '');
   assert.equal(digitsSaid(null), '');
   assert.equal(digitsSaid(302020), '302020');
+  // A digit word is also an ordinary word: on a call the whole sentence went in, and एक बार became a digit.
+  assert.equal(digitsSaid('आप एक बार में नंबर नोट कर लीजिए, मैं वापस बोल रहा हूँ 8'), '8');
+  assert.equal(digitsSaid('नंबर नोट कर दो 98290 12345'), '9829012345', 'दो is give here');
+  assert.equal(digitsSaid('one more time 98290'), '98290');
+  assert.equal(digitsSaid('मेरा नंबर नोट कीजिए 89576844'), '89576844');
+  assert.equal(digitsSaid('एक'), '1', 'a digit word said alone is the digit');
+  assert.equal(digitsSaid('हाँ, एक'), '1');
+  assert.equal(digitsSaid('PIN code is three zero two zero two zero'), '302020');
+  assert.equal(digitsSaid('नौ आठ 2'), '982', 'digit words next to each other are digits');
 
   assert.equal(pinCodeSaid('30 20 20'), '302020');
   assert.equal(pinCodeSaid('३०२ ०२०'), '302020');

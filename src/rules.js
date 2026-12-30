@@ -52,30 +52,44 @@ const DIGIT_WORDS = wordMap({
   शून्य: 0, ज़ीरो: 0, जीरो: 0, एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, छः: 6, छे: 6, सात: 7, आठ: 8, नौ: 9,
 });
 const REPEAT_WORDS = wordMap({ double: 2, triple: 3, डबल: 2, ट्रिपल: 3 });
+// Words a caller says around a number that do not make a lone digit word part of a sentence ("हाँ, एक", "PIN code one").
+const NUMBER_FILLERS = wordMap(Object.fromEntries([
+  'हाँ', 'हां', 'जी', 'हाँजी', 'हांजी', 'ji', 'haan', 'han', 'yes', 'ok', 'okay', 'ओके', 'और', 'and', 'फिर', 'then',
+  'पिन', 'कोड', 'pin', 'code', 'नंबर', 'number', 'मोबाइल', 'mobile', 'है', 'hai', 'is', 'मेरा', 'mera', 'my',
+].map((word) => [word, true])));
 
 // The digits of a number as a caller says it and the speech recogniser or the agent writes it: in groups ("30 20 20"
 // is 302020), in an Indian script ("३०२०२०"), as words ("three zero", "तीन शून्य") or with double and triple
 // ("double two" is 22). Anything else, such as "PIN code" or a dash, is left out.
+// A digit word is also an ordinary word ("एक बार", "बता दो", "one more time"), and the agent sometimes passes the
+// whole sentence ("आप एक बार में नंबर नोट कर लीजिए, मैं बोल रहा हूँ 8", which once read as 18). So a digit word counts
+// only next to another digit word or after double or triple, or when nothing but the number and words like "PIN code"
+// or "हाँ" was said; digits written as numerals always count, as the speech recogniser writes the digits it hears.
 function digitsSaid(value) {
   const text = String(value ?? '').normalize('NFC').replace(/\p{Nd}/gu, (ch) => {
     const code = ch.codePointAt(0);
     const zero = SCRIPT_ZEROS.find((z) => code >= z && code <= z + 9);
     return zero ? String(code - zero) : ch;
   });
+  const tokens = text.toLowerCase().match(/[0-9]+|[\p{L}\p{M}]+/gu) || [];
+  const isWord = (token) => token !== undefined && (DIGIT_WORDS.has(token) || REPEAT_WORDS.has(token));
+  const onlyNumber = tokens.every((token) => /^[0-9]+$/.test(token) || isWord(token) || NUMBER_FILLERS.has(token));
   let digits = '';
   let repeat = 1;
-  for (const token of text.toLowerCase().match(/[0-9]+|[\p{L}\p{M}]+/gu) || []) {
+  tokens.forEach((token, i) => {
     if (REPEAT_WORDS.has(token)) {
       repeat = REPEAT_WORDS.get(token);
     } else if (/^[0-9]+$/.test(token)) {
       // "double 2" is 22; a group after it, as in "double 20", is repeated by its first digit only.
       digits += token[0].repeat(repeat) + token.slice(1);
       repeat = 1;
-    } else if (DIGIT_WORDS.has(token)) {
+    } else if (DIGIT_WORDS.has(token) && (onlyNumber || isWord(tokens[i - 1]) || isWord(tokens[i + 1]))) {
       digits += String(DIGIT_WORDS.get(token)).repeat(repeat);
       repeat = 1;
+    } else {
+      repeat = 1;
     }
-  }
+  });
   return digits;
 }
 

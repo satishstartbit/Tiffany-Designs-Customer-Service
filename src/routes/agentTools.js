@@ -1279,17 +1279,24 @@ module.exports = function agentToolsRouter({
     // instead of starting again, and calls this tool after every part with the digits so far, until they fit. Told
     // to say nothing at all, the model made up an apology or asked for the number again; a fixed reply it keeps to.
     // When the customer stays quiet, the agent's first silence nudge (after 5 seconds) asks the customer to go on.
+    // A last digit said softly after a pause can be lost by the speech recogniser, and the customer then says the whole
+    // number was said. Told only to ask for the rest, the agent said go on, and the customer did not know what was
+    // missing and said the end of the number again, which the agent took for a new number. So it says back the digits
+    // it has and asks for only what comes after them, which then go after these.
     if (digits.length < size) {
+      const heard = spokenDigits(digits);
       return res.json({
         kind,
         normalized: digits,
         digit_count: digits.length,
         format_valid: false,
         complete: false,
-        message: `So far the ${label} is ${spokenDigits(digits)}, ${digits.length} of its ${size} digits, and the customer is still saying it. `
+        message: `So far the ${label} is ${heard}, ${digits.length} of its ${size} digits, and the customer is still saying it. `
           + 'Nothing is saved or looked up with it yet. Reply with only a full stop, with no words, so nothing is spoken and the customer goes on. '
           + 'When more digits come, call this tool again with these digits followed by the new ones; when the customer '
-          + `starts the number again, call it with the new digits alone. When the customer says something other than digits, ask in a few words for the rest of the ${label}, never saying how many digits came.`,
+          + 'starts the number again, call it with the new digits alone. When the customer says something other than digits, '
+          + `such as that the whole ${label} was said, say back in one short sentence that ${heard} was heard so far and ask for only `
+          + 'the digits after them, never saying how many digits came; the digits the customer says next go after these.',
       });
     }
     // A number that does not fit was heard, so the agent says back what it heard and why it does not fit ("I heard
