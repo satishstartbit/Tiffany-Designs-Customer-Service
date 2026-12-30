@@ -1268,11 +1268,27 @@ module.exports = function agentToolsRouter({
     const kind = isPin ? 'pin' : 'mobile';
     const label = isPin ? 'PIN code' : 'mobile number';
     const size = isPin ? 6 : 10;
+    // The customer who says "I will say it again from the start" goes straight on with the digits, and anything the
+    // agent says then (on calls "ji, please bataiye, main sun rahi hoon") covers the first digits, which are lost.
+    const restart = 'When the customer then says it will be said again or from the start, also after a no, reply with only a '
+      + 'full stop, as the customer goes straight on.';
     const again = `ask in a few words for the ${label} once more from the start, one digit at a time, and call this tool after `
-      + 'each part as heard so far. After two tries that do not fit, offer a call back from the service team; entering '
+      + `each part as heard so far. ${restart} After two tries that do not fit, offer a call back from the service team; entering `
       + 'the number on the keypad is not available.';
+    // A turn that only says the number is coming ("main poora number shuru se batata hoon, note karo") comes here
+    // too: told so in the prompt alone, the agent answered it with a go-ahead ("ji, main sun rahi hoon, bataiye"),
+    // spoken over the first digits, which were lost. Nothing is said, and the silence nudge asks the customer to go on.
     if (!digits) {
-      return res.json({ kind, normalized: '', digit_count: 0, format_valid: false, message: `No digits were heard for the ${label}. Say it was not heard clearly, ${again}` });
+      return res.json({
+        kind,
+        normalized: '',
+        digit_count: 0,
+        format_valid: false,
+        complete: false,
+        message: `No digits of the ${label} have come yet. When the customer offers to say it, says it is coming or asks to `
+          + 'note it, also after a no, reply with only a full stop, with no words, as the customer goes straight on; call this '
+          + `tool again with the digits when they come. When the customer said digits that were lost, say it was not heard clearly, ${again}`,
+      });
     }
     // Said slowly ("30", "20", "30"), the digits come over several turns, and only this tool can tell when they are
     // all there: the agent answers a part with a lone full stop, which is nothing to speak, so the customer goes on
@@ -1294,8 +1310,9 @@ module.exports = function agentToolsRouter({
         message: `So far the ${label} is ${heard}, ${digits.length} of its ${size} digits, and the customer is still saying it. `
           + 'Nothing is saved or looked up with it yet. Reply with only a full stop, with no words, so nothing is spoken and the customer goes on. '
           + 'When more digits come, call this tool again with these digits followed by the new ones; when the customer '
-          + 'starts the number again, call it with the new digits alone. When the customer says something other than digits, '
-          + `such as that the whole ${label} was said, say back in one short sentence that ${heard} was heard so far and ask for only `
+          + 'starts the number again, call it with the new digits alone. To a word that only agrees or goes on, such as ji, '
+          + 'haan, ok or note kijiye, reply again with only a full stop. When the customer says the whole '
+          + `${label} was said, or asks what was heard, say back in one short sentence that ${heard} was heard so far and ask for only `
           + 'the digits after them, never saying how many digits came; the digits the customer says next go after these.',
       });
     }
@@ -1321,7 +1338,7 @@ module.exports = function agentToolsRouter({
       digit_count: normalized.length,
       format_valid: true,
       message: `The ${label} is ${spoken}, which has the right number of digits. Read these digits back to the customer and ask whether `
-        + `they are right. Once the customer confirms, use ${normalized} as the ${label}; when the customer corrects it, call this tool again with the new number.`,
+        + `they are right. Once the customer confirms, use ${normalized} as the ${label}; when the customer corrects it, call this tool again with the new number. ${restart}`,
     });
   });
 
