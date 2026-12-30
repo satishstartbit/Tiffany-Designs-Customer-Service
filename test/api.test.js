@@ -1330,7 +1330,7 @@ test.describe('agent tools used during a call', () => {
     }
     const short = await check('pin', '30202');
     assert.deepEqual([short.normalized, short.digit_count, short.format_valid, short.complete], ['30202', 5, false, false]);
-    assert.match(short.message, /^So far the PIN code is 3 0 2 0 2, 5 of its 6 digits, and the customer is still saying it\. Nothing is saved or looked up with it yet\. Give no spoken reply this turn, not even ji/);
+    assert.match(short.message, /^So far the PIN code is 3 0 2 0 2, 5 of its 6 digits, and the customer is still saying it\. Nothing is saved or looked up with it yet\. Reply with only the one word ji, nothing else/);
     assert.doesNotMatch(short.message, /not heard clearly/, 'a number still being said is not called unclear');
     const long = await check('pin', '3020200');
     assert.deepEqual([long.digit_count, long.format_valid], [7, false]);
