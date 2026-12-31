@@ -1,11 +1,16 @@
 import Link from 'next/link';
 import { connection } from 'next/server';
 import {
-  CalendarCheck, ClipboardList, Hash, Mail, MapPin, Mic, PackageSearch, Phone, PhoneCall, Replace, ShieldCheck, ShoppingBag,
-  Smartphone, Sofa, TriangleAlert, Wrench,
+  ArrowUpRight, CalendarCheck, ClipboardList, Hash, Mail, MapPin, Mic, PackageSearch, Phone, PhoneCall, Replace, ShieldCheck,
+  ShoppingBag, Smartphone, Sofa, TriangleAlert, Wrench,
 } from 'lucide-react';
 import BrandMark from '@/components/BrandMark.js';
 import ChatAgent from '@/components/ChatAgent.js';
+import AssemblyScroll from '@/components/home/AssemblyScroll.js';
+import CallScroll from '@/components/home/CallScroll.js';
+import DeliveryScroll from '@/components/home/DeliveryScroll.js';
+import Reveal from '@/components/home/Reveal.js';
+import SiteHeader from '@/components/home/SiteHeader.js';
 import { AGENT_NAME } from '@/lib/agent.js';
 import StartCallButton from '@/components/StartCallButton.js';
 import StartChatButton from '@/components/StartChatButton.js';
@@ -14,10 +19,11 @@ import { loadSupportHours } from '@/lib/api.js';
 import { supportChatOn } from '@/lib/chat.js';
 import { SUPPORT_EMAIL, SUPPORT_PHONE, telLink } from '@/lib/contact.js';
 import { dateTime, minutesOfDay, time } from '@/lib/format.js';
+import { AMAZON_STORE, PRODUCTS, amazonLink } from '@/lib/homeProducts.js';
 
 export const metadata = {
-  title: 'Customer care',
-  description: 'Talk to the Tiffany Designs AI service assistant from your browser: order status, installation, damaged or missing parts, replacements and new orders.',
+  title: 'Home furniture and customer care',
+  description: 'Rocco and AlexDaisy furniture from Tiffany Designs, and an AI service assistant in your browser: order status, installation, damaged or missing parts, replacements and new orders.',
 };
 
 const help = (chat) => [
@@ -37,7 +43,10 @@ const HANDY = [
   [MapPin, 'Your delivery PIN code', 'So the right team visits you.'],
 ];
 
-// Public: no sign-in. Customers talk to the AI voice agent from here, and chat with it when SUPPORT_CHAT is on.
+const WALKY = ['Solid rubberwood top', 'Fluted acrylic doors', 'Automatic LED lights', 'Built-in power sockets', 'Lockable casters'];
+
+// Public: no sign-in. The home page for customers: the collection, assembly, and the AI voice agent (and the chat when
+// SUPPORT_CHAT is on). It reads nothing but the service hours.
 export default async function SupportPage() {
   await connection();
   const hours = await loadSupportHours();
@@ -45,61 +54,112 @@ export default async function SupportPage() {
   const chat = supportChatOn(process.env);
 
   return (
-    <div className="site">
-      <div className="site-utility">
-        <a href={telLink(SUPPORT_PHONE)}><Phone aria-hidden="true" /> {SUPPORT_PHONE}</a>
-        <a href={`mailto:${SUPPORT_EMAIL}`}><Mail aria-hidden="true" /> {SUPPORT_EMAIL}</a>
-      </div>
-
-      <header className="site-header">
-        <Link className="brand" href="/support" style={{ padding: 0 }}>
-          <BrandMark />
-          <span>
-            <span className="brand-name">Tiffany Designs</span>
-            <span className="brand-sub">Home furniture</span>
-          </span>
-        </Link>
-        <nav className="site-nav" aria-label="Customer care">
-          <a href="#help">How we can help</a>
-          <a href="#before">Before you call</a>
-          <a href="#hours">Hours</a>
-        </nav>
-      </header>
+    <div className="site home">
+      <SiteHeader />
 
       <main>
-        <section className="site-hero">
-          <div className="site-hero-text">
-            <div className="eyebrow">Customer care</div>
-            <h1>Talk to the {AGENT_NAME}</h1>
+        <section className="home-hero">
+          <img src="/home/walky-1.jpg" alt="" className="home-hero-img" fetchPriority="high" />
+          <div className="home-hero-shade" />
+          <div className="home-hero-text">
+            <div className="eyebrow">Rocco · AlexDaisy · Tiffany Designs</div>
+            <h1>Made for your home. Looked after for years.</h1>
             <p>
-              Track an order, book installation, report a damaged or missing part, or order furniture, by voice{chat ? ' or chat' : ''}, right
-              here in your browser. No app to install and no waiting on hold.
+              Study tables, wardrobes, bookcases and cabinets, with an AI service assistant that answers any time: track an order,
+              book installation or report a problem, by voice{chat ? ' or chat' : ''}, right here.
             </p>
             <div className="hero-actions">
-              <StartCallButton />
-              {chat && <StartChatButton />}
-              {/* <a className="btn btn-outline" href={telLink(SUPPORT_PHONE)}><Phone aria-hidden="true" /> Call {SUPPORT_PHONE}</a> */}
+              <StartCallButton className="btn btn-light" />
+              <a className="btn btn-ghost-light" href="#collection">See the collection</a>
             </div>
-            <p className="small muted" style={{ marginTop: 14 }}>
-              The {AGENT_NAME} answers any time. Requests registered on the call{chat ? ' or in the chat' : ''} go straight to our service team.
-            </p>
           </div>
-          <div className="call-art" aria-hidden="true">
-            <div className="call-card">
-              <div className="call-ring"><Mic /></div>
-              <strong>AI service assistant</strong>
-              <span>Tiffany Designs customer care</span>
-              <div className="wave">{Array.from({ length: 13 }, (_, i) => <span key={i} style={{ animationDelay: `${(i % 7) * 0.12}s` }} />)}</div>
-              <span className="call-live"><span className="dot on" /> Ready to talk</span>
-            </div>
+          <a className="home-scroll-hint" href="#collection" aria-label="Scroll to the collection"><span /></a>
+        </section>
+
+        <section className="home-intro" data-reveal>
+          <p>
+            Tiffany Designs makes home furniture under the <strong>Rocco</strong> and <strong>AlexDaisy</strong> names, sold in our
+            showrooms and on Amazon, Flipkart and FirstCry, and installed by our own technicians in Delhi NCR and trusted partners
+            across India.
+          </p>
+        </section>
+
+        <section className="home-section" id="collection">
+          <div className="home-head" data-reveal>
+            <div className="eyebrow">The collection</div>
+            <h2>Pieces that work as hard as you do</h2>
+            <a className="home-link" href={AMAZON_STORE} target="_blank" rel="noopener noreferrer">
+              Our full store on Amazon <ArrowUpRight aria-hidden="true" />
+            </a>
+          </div>
+          <div className="product-grid">
+            {PRODUCTS.map((p) => (
+              <a className="product-card" key={p.asin} href={amazonLink(p.asin)} target="_blank" rel="noopener noreferrer" data-reveal>
+                <span className="product-img"><img src={p.image} alt={`${p.brand} ${p.name}`} loading="lazy" decoding="async" /></span>
+                <span className="product-meta">
+                  <span className="product-brand">{p.brand} · {p.room}</span>
+                  <strong>{p.name}</strong>
+                  <span>{p.detail}</span>
+                  <span className="product-go">View on Amazon <ArrowUpRight aria-hidden="true" /></span>
+                </span>
+              </a>
+            ))}
           </div>
         </section>
 
-        <section className="site-section" id="help">
-          <h2 className="site-title">How we can help</h2>
-          <div className="help-grid">
+        <DeliveryScroll />
+
+        <AssemblyScroll />
+
+        <section className="home-spotlight">
+          <div className="spotlight-images" data-reveal>
+            <img src="/home/walky-8.jpg" alt="Rocco Walky Bar Cabinet in grey with a rubberwood top" loading="lazy" decoding="async" />
+            <img src="/home/walky-4.jpg" alt="The solid rubberwood top of the Walky Bar Cabinet" loading="lazy" decoding="async" />
+          </div>
+          <div className="spotlight-text" data-reveal>
+            <div className="eyebrow">In focus</div>
+            <h2>Rocco Walky Bar Cabinet</h2>
+            <p>A bar and kitchen island on wheels, with room for bottles, glasses and everything in between.</p>
+            <ul>
+              {WALKY.map((f) => <li key={f}>{f}</li>)}
+            </ul>
+            <a className="btn" href={amazonLink('B0HBHWVSZP')} target="_blank" rel="noopener noreferrer">View on Amazon <ArrowUpRight aria-hidden="true" /></a>
+          </div>
+        </section>
+
+        <CallScroll />
+
+        <section className="home-section home-talk" id="talk">
+          <div className="talk-grid">
+            <div data-reveal>
+              <div className="eyebrow">Customer care</div>
+              <h2>Talk to the {AGENT_NAME}</h2>
+              <p>
+                Track an order, book installation, report a damaged or missing part, or order furniture, by voice{chat ? ' or chat' : ''},
+                right here in your browser. No app to install and no waiting on hold.
+              </p>
+              <div className="hero-actions">
+                <StartCallButton />
+                {chat && <StartChatButton />}
+              </div>
+              <p className="small muted" style={{ marginTop: 14 }}>
+                The {AGENT_NAME} answers any time. Requests registered on the call{chat ? ' or in the chat' : ''} go straight to our service team.
+              </p>
+            </div>
+            <div className="call-art" aria-hidden="true" data-reveal>
+              <div className="call-card">
+                <div className="call-ring"><Mic /></div>
+                <strong>AI service assistant</strong>
+                <span>Tiffany Designs customer care</span>
+                <div className="wave">{Array.from({ length: 13 }, (_, i) => <span key={i} style={{ animationDelay: `${(i % 7) * 0.12}s` }} />)}</div>
+                <span className="call-live"><span className="dot on" /> Ready to talk</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="help-grid" id="help">
             {help(chat).map(([Icon, title, text]) => (
-              <div className="help-card" key={title}>
+              <div className="help-card" key={title} data-reveal>
                 <Icon aria-hidden="true" />
                 <strong>{title}</strong>
                 <span>{text}</span>
@@ -109,7 +169,7 @@ export default async function SupportPage() {
         </section>
 
         <section className="site-band" id="before">
-          <div className="site-band-inner">
+          <div className="site-band-inner" data-reveal>
             <h2 className="site-title">Before you call{chat ? ' or chat' : ''}, keep these handy</h2>
             <div className="handy-grid">
               {HANDY.map(([Icon, title, text]) => (
@@ -127,8 +187,8 @@ export default async function SupportPage() {
         </section>
 
         <section className="site-section">
-          <h2 className="site-title">How it works</h2>
-          <ol className="steps">
+          <h2 className="site-title" data-reveal>How it works</h2>
+          <ol className="steps" data-reveal>
             <li><strong>Start the call</strong><span>Press Start a voice call, or the button at the bottom right. Enter your mobile number so the assistant finds your orders, then press Start call.</span></li>
             <li><strong>Allow the microphone</strong><span>Your browser asks once. Use a quiet place and your phone or computer&apos;s microphone.</span></li>
             <li><strong>Speak naturally</strong><span>Tell the assistant what you need. You get a request or order number before the call ends.</span></li>
@@ -138,15 +198,11 @@ export default async function SupportPage() {
               Prefer typing? Press Chat with us, enter your mobile number and type what you need: the same assistant answers in the chat.
             </p>
           )}
-          <div className="hero-actions" style={{ justifyContent: 'center', marginTop: 28 }}>
-            <StartCallButton />
-            {chat && <StartChatButton />}
-          </div>
         </section>
 
         <section className="site-section" id="hours">
-          <h2 className="site-title">Service team hours</h2>
-          <div className="hours-card card">
+          <h2 className="site-title" data-reveal>Service team hours</h2>
+          <div className="hours-card card" data-reveal>
             {hours ? (
               <>
                 <p style={{ marginTop: 0, textAlign: 'center' }}>
@@ -178,21 +234,38 @@ export default async function SupportPage() {
         </section>
       </main>
 
-      <footer className="site-footer">
-        <div>
-          <strong>Tiffany Designs</strong>
-          <span>Home furniture · Customer care</span>
+      <footer className="home-footer">
+        <div className="home-footer-inner">
+          <div>
+            <Link className="home-brand" href="/">
+              <BrandMark />
+              <span>
+                <span className="brand-name">Tiffany Designs</span>
+                <span className="brand-sub">Home furniture</span>
+              </span>
+            </Link>
+            <p>Rocco and AlexDaisy furniture, made for Indian homes and looked after by our own service team.</p>
+          </div>
+          <div>
+            <strong>Explore</strong>
+            <a href="#collection">The collection</a>
+            <a href="#assembly">Assembly</a>
+            <a href={AMAZON_STORE} target="_blank" rel="noopener noreferrer">Store on Amazon</a>
+          </div>
+          <div>
+            <strong>Customer care</strong>
+            <a href={telLink(SUPPORT_PHONE)}><Phone aria-hidden="true" /> {SUPPORT_PHONE}</a>
+            <a href={`mailto:${SUPPORT_EMAIL}`}><Mail aria-hidden="true" /> {SUPPORT_EMAIL}</a>
+            <a href="#hours">Service hours</a>
+          </div>
         </div>
-        <div>
-          <a href={telLink(SUPPORT_PHONE)}>{SUPPORT_PHONE}</a>
-          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
-        </div>
-        <div>
-          <span>© {new Date().getFullYear()} Tiffany Designs</span>
+        <div className="home-footer-base">
+          <span>© {new Date().getFullYear()} Tiffany Designs Private Limited</span>
           <Link href="/login">Staff sign in</Link>
         </div>
       </footer>
 
+      <Reveal />
       <VoiceAgent chat={chat} />
       {chat && <ChatAgent />}
     </div>

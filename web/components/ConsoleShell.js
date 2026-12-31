@@ -12,7 +12,7 @@ import { signOut } from '@/app/login/actions.js';
 const NAV = [
   {
     label: 'Overview',
-    items: [{ href: '/', label: 'Dashboard', icon: LayoutDashboard }],
+    items: [{ href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard }],
   },
   {
     label: 'Sales',
@@ -37,7 +37,7 @@ const NAV = [
   // },
 ];
 
-const isCurrent = (pathname, href) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
+const isCurrent = (pathname, href) => pathname === href || pathname.startsWith(`${href}/`);
 
 export default function ConsoleShell({ email, children }) {
   const pathname = usePathname();
@@ -49,7 +49,7 @@ export default function ConsoleShell({ email, children }) {
   return (
     <div className={open ? 'shell nav-open' : 'shell'}>
       <aside className="sidebar" aria-label="Console">
-        <Link className="brand" href="/">
+        <Link className="brand" href="/dashboard">
           <BrandMark />
           <span>
             <span className="brand-name">Tiffany Designs</span>

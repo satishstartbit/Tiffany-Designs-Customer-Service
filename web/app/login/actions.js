@@ -31,7 +31,7 @@ export async function signIn(previous, formData) {
 
   failures.delete(visitor);
   await startSession(email);
-  redirect('/');
+  redirect('/dashboard');
 }
 
 export async function signOut() {

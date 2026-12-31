@@ -7,7 +7,7 @@ import LoginForm from './LoginForm.js';
 export const metadata = { title: 'Sign in' };
 
 export default async function LoginPage() {
-  if (await getSession()) redirect('/');
+  if (await getSession()) redirect('/dashboard');
   // Shown only while developing (npm run dev). A deployed site never shows them: the console holds customer data.
   const config = authConfig();
   const localSignIn = process.env.NODE_ENV !== 'production' && config.ready ? { email: config.email, password: config.password } : null;
